@@ -1,0 +1,12 @@
+[package]
+name = "fm"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+dirs = "7.0.0"
+gpui = "0.2.2"
+rust-embed = "8.14.0"
+
+[patch.crates-io]
+xattr = { path = "vendor/xattr" }
