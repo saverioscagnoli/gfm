@@ -1,12 +1,12 @@
 use std::ops::Range;
 
-use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, rgb};
+use gpui_kit::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px, rgb};
 use traccia::error;
 
-use crate::{FM, assets::icon, nav};
+use crate::{FM, assets::icon, nav, ui};
 
 impl FM {
-    fn entry(&self, cx: &mut gpui::Context<Self>, en: &nav::Entry) -> gpui::Stateful<gpui::Div> {
+    fn entry(&self, cx: &mut gpui_kit::Context<Self>, en: &nav::Entry) -> gpui_kit::Stateful<gpui_kit::Div> {
         let path = en.path().to_path_buf();
 
         div()
@@ -23,12 +23,16 @@ impl FM {
                     error!("{}", e);
                 }
             }))
-            .child(icon(en.kind().icon()))
+            .child(ui::checkbox(
+                format!("e-checkbox-{}", en.path().display()),
+                true,
+            ))
+            .child(icon(en.kind().icon()).size(px(32.)))
             .child(en.name().to_owned())
     }
 
-    pub fn files(&self, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
-        gpui::uniform_list(
+    pub fn files(&self, cx: &mut gpui_kit::Context<Self>) -> impl gpui_kit::IntoElement {
+        gpui_kit::uniform_list(
             "files",
             self.entries.len(),
             cx.processor(|this, range: Range<usize>, _window, cx| {

@@ -1,15 +1,15 @@
 use std::path::Path;
 
-use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, rgb};
-use traccia::error;
+use gpui_kit::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, rgb};
+use traccia::{error, info};
 
-use crate::{FM, assets::icon};
+use crate::{FM, assets::icon, nav};
 
 fn sidebar_item<P>(
-    cx: &mut gpui::Context<FM>,
+    cx: &mut gpui_kit::Context<FM>,
     path: P,
     ic: &'static str,
-) -> gpui::Stateful<gpui::Div>
+) -> gpui_kit::Stateful<gpui_kit::Div>
 where
     P: AsRef<Path>,
 {
@@ -19,7 +19,7 @@ where
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| String::from("?"));
 
-    let id = gpui::SharedString::from(path.to_string_lossy().into_owned());
+    let id = gpui_kit::SharedString::from(path.to_string_lossy().into_owned());
 
     div()
         .id(id)
@@ -41,8 +41,32 @@ where
         .child(name)
 }
 
+fn device_item(cx: &mut gpui_kit::Context<FM>, device: &nav::Device) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let name = device.name();
+    let ic = device.icon();
+    let id = gpui_kit::SharedString::from(device.id.clone());
+    let device = device.clone();
+
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_4()
+        .py_2()
+        .rounded_md()
+        .cursor_pointer()
+        .hover(|style| style.bg(rgb(0x252525)))
+        .active(|style| style.bg(rgb(0x363636)))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.open_device(device.clone(), cx);
+        }))
+        .child(icon(ic))
+        .child(name)
+}
+
 impl FM {
-    fn places(&self, cx: &mut gpui::Context<FM>) -> impl gpui::IntoElement {
+    fn places(&self, cx: &mut gpui_kit::Context<FM>) -> impl gpui_kit::IntoElement {
         div().flex().flex_col().gap_2().p_4().child("Places").child(
             div().flex().flex_col().gap_2().children(
                 self.places
@@ -52,11 +76,24 @@ impl FM {
         )
     }
 
-    fn devices(&self, cx: &mut gpui::Context<FM>) -> impl gpui::IntoElement {
-        div().flex().flex_col().gap_2().p_4().child("Devices")
+    fn devices(&self, cx: &mut gpui_kit::Context<FM>) -> impl gpui_kit::IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .child("Devices")
+            .child(
+                div().flex().flex_col().gap_2().children(
+                    self.devices
+                        .iter()
+                        .filter(|d| d.visible())
+                        .map(|d| device_item(cx, d)),
+                ),
+            )
     }
 
-    pub fn sidebar(&self, cx: &mut gpui::Context<FM>) -> impl gpui::IntoElement {
+    pub fn sidebar(&self, cx: &mut gpui_kit::Context<FM>) -> impl gpui_kit::IntoElement {
         div()
             .w_1_4()
             .h_full()
