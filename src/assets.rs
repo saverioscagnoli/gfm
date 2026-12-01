@@ -1,6 +1,7 @@
-use gpui::*;
-use rust_embed::RustEmbed;
 use std::borrow::Cow;
+
+use gpui::{AssetSource, Styled, px, rgb, svg};
+use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
 #[folder = "assets/"]
@@ -8,18 +9,18 @@ pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
-        Ok(Self::get(path).map(|file| file.data))
+        Ok(Self::get(path).map(|f| f.data))
     }
 
-    fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
+    fn list(&self, path: &str) -> gpui::Result<Vec<gpui::SharedString>> {
         Ok(Self::iter()
-            .filter(|file| file.starts_with(path))
-            .map(|file| SharedString::from(file.into_owned()))
+            .filter(|f| f.starts_with(path))
+            .map(|f| gpui::SharedString::from(f.into_owned()))
             .collect())
     }
 }
 
-pub fn icon(path: &'static str) -> impl IntoElement {
+pub fn icon(path: &'static str) -> impl gpui::IntoElement {
     svg()
         .path(path)
         .size(px(20.))

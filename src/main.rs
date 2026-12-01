@@ -1,37 +1,56 @@
 mod assets;
-mod navigation;
+mod bottombar;
+mod files;
+mod nav;
+mod navbar;
 mod sidebar;
+mod topbar;
+mod ui;
 
-use gpui::*;
-use std::{fs, io, path::PathBuf};
+use gpui::{div, prelude::*, px, rgb};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
-use crate::{assets::Assets, navigation::Entry, sidebar::sidebar};
+use crate::assets::Assets;
 
 struct FM {
-    path: PathBuf,
-    files: Vec<Entry>,
+    current: PathBuf,
+    entries: Vec<nav::Entry>,
+    places: Vec<(PathBuf, &'static str)>,
 }
 
 impl FM {
-    fn new(cx: &mut Context<Self>) -> io::Result<Self> {
-        let path = PathBuf::from("/home/svscagn");
-        let mut this = Self {
-            path: PathBuf::from("/home/svscagn"),
-            files: Vec::new(),
-        };
+    fn new(_cx: &mut gpui::Context<Self>) -> io::Result<Self> {
+        let path = None.unwrap_or_else(|| PathBuf::from("/"));
+        let places = [
+            (dirs::desktop_dir(), "desktop.svg"),
+            (dirs::document_dir(), "documents.svg"),
+            (dirs::download_dir(), "downloads.svg"),
+            (dirs::audio_dir(), "music.svg"),
+            (dirs::picture_dir(), "pictures.svg"),
+            (dirs::public_dir(), "public.svg"),
+            (dirs::template_dir(), "templates.svg"),
+            (dirs::video_dir(), "videos.svg"),
+        ]
+        .into_iter()
+        .filter_map(|(path, icon)| path.map(|path| (path, icon)))
+        .collect::<Vec<_>>();
 
-        this.navigate(path, cx)?;
-
-        Ok(this)
+        Ok(Self {
+            entries: nav::list(&path)?,
+            current: path,
+            places,
+        })
     }
 
-    fn navigate(&mut self, path: PathBuf, cx: &mut Context<Self>) -> io::Result<()> {
-        let files = fs::read_dir(&path)?
-            .map(|e| e.map(|e| Entry::from_dir_entry(e))?)
-            .collect::<io::Result<Vec<_>>>()?;
-
-        self.path = path;
-        self.files = files;
+    fn navigate<P>(&mut self, path: P, cx: &mut gpui::Context<Self>) -> io::Result<()>
+    where
+        P: AsRef<Path>,
+    {
+        self.entries = nav::list(&path)?;
+        self.current = path.as_ref().to_path_buf();
 
         cx.notify();
 
@@ -39,47 +58,53 @@ impl FM {
     }
 }
 
-impl Render for FM {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().flex().child(sidebar(cx)).child(
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .children(self.files.iter().enumerate().map(|(i, e)| {
-                    let path = e.path().to_path_buf();
-
-                    div()
-                        .id(("file", i))
-                        .flex()
-                        .gap_2()
-                        .text_color(rgb(0xffffff))
-                        .child(e.icon())
-                        .child(format!("{}", e.name()))
-                        .hover(|style| style.bg(rgb(0x252525)))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Err(e) = this.navigate(path.clone(), cx) {
-                                eprintln!("{}", e);
-                            }
-                        }))
-                })),
-        )
+impl gpui::Render for FM {
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .size_full()
+            .bg(rgb(0x181818))
+            .text_color(rgb(0xffffff))
+            .flex()
+            .flex_col()
+            .child(self.topbar())
+            .child(ui::h_separator())
+            .child(self.navbar())
+            .child(ui::h_separator())
+            .child(
+                div()
+                    .w_full()
+                    .h_full()
+                    .flex()
+                    .child(self.sidebar(cx))
+                    .child(ui::v_separator())
+                    .child(self.files(cx)),
+            )
+            .child(ui::h_separator())
+            .child(self.bottombar())
     }
 }
 
 fn main() {
-    Application::new().with_assets(Assets).run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1280.), px(720.)), cx);
+    _ = traccia::init(traccia::Config::default().with_min_level(traccia::debug_or_info!()));
 
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            |_, cx| cx.new(|cx| FM::new(cx).unwrap()),
-        )
-        .unwrap();
+    gpui_platform::application()
+        .with_assets(Assets)
+        .run(|cx: &mut gpui::App| {
+            let bounds = gpui::Bounds::centered(None, gpui::size(px(1280.), px(720.)), cx);
 
-        cx.activate(true);
-    });
+            cx.open_window(
+                gpui::WindowOptions {
+                    window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                |_, cx| cx.new(|cx| FM::new(cx).unwrap()),
+            )
+            .unwrap();
+
+            cx.activate(true);
+        });
 }

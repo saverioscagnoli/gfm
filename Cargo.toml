@@ -5,8 +5,7 @@ edition = "2024"
 
 [dependencies]
 dirs = "7.0.0"
-gpui = "0.2.2"
+gpui = { git = "https://github.com/zed-industries/zed.git", package = "gpui" }
+gpui_platform = { git = "https://github.com/zed-industries/zed.git", features = ["wayland", "x11", "font-kit"] }
 rust-embed = "8.14.0"
-
-[patch.crates-io]
-xattr = { path = "vendor/xattr" }
+traccia = "4.2.2"
