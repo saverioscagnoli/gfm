@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use gpui_kit::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, rgb};
+use gpui_kit::{
+    InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
+    prelude::FluentBuilder, private::serde_json::de, rgb,
+};
 use traccia::{error, info};
 
 use crate::{FM, assets::icon, nav};
@@ -32,8 +35,8 @@ where
         .cursor_pointer()
         .hover(|style| style.bg(rgb(0x252525)))
         .active(|style| style.bg(rgb(0x363636)))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            if let Err(e) = this.navigate(&path, cx) {
+        .on_click(cx.listener(move |this, _, win, cx| {
+            if let Err(e) = this.navigate(&path, win, cx) {
                 error!("{}", e);
             }
         }))
@@ -41,28 +44,32 @@ where
         .child(name)
 }
 
-fn device_item(cx: &mut gpui_kit::Context<FM>, device: &nav::Device) -> gpui_kit::Stateful<gpui_kit::Div> {
+fn device_item(
+    cx: &mut gpui_kit::Context<FM>,
+    device: &nav::Device,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
     let name = device.name();
     let ic = device.icon();
     let id = gpui_kit::SharedString::from(device.id.clone());
+    let show_eject = device.is_mounted() && device.ejectable;
     let device = device.clone();
 
     div()
         .id(id)
         .flex()
         .items_center()
-        .gap_2()
+        .justify_between()
         .px_4()
         .py_2()
         .rounded_md()
         .cursor_pointer()
         .hover(|style| style.bg(rgb(0x252525)))
         .active(|style| style.bg(rgb(0x363636)))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.open_device(device.clone(), cx);
+        .on_click(cx.listener(move |this, _, win, cx| {
+            this.open_device(device.clone(), win, cx);
         }))
-        .child(icon(ic))
-        .child(name)
+        .child(div().flex().gap_2().child(icon(ic)).child(name))
+        .when(show_eject, |el| el.child(icon("eject.svg")))
 }
 
 impl FM {

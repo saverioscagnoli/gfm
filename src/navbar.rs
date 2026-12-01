@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use gpui_kit::{
-    InteractiveElement, ParentElement, Role::Button, StatefulInteractiveElement, Styled, div, px,
-    rgb,
+    InteractiveElement, ParentElement, Role::Button, StatefulInteractiveElement, Styled,
+    component::input::Input, div, px, rgb,
 };
 use traccia::error;
 
@@ -29,9 +29,9 @@ impl FM {
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(0x252525)))
                     .active(|s| s.bg(rgb(0x363636)))
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(cx.listener(|this, _, win, cx| {
                         if let Some(parent) = this.current.parent().map(Path::to_path_buf)
-                            && let Err(e) = this.navigate(parent, cx)
+                            && let Err(e) = this.navigate(parent, win, cx)
                         {
                             error!("{}", e);
                         }
@@ -66,5 +66,6 @@ impl FM {
                     .active(|s| s.bg(rgb(0x363636)))
                     .child(icon("arrowright.svg").size(px(18.))),
             )
+            .child(Input::new(&self.address).flex_1())
     }
 }

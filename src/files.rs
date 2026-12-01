@@ -1,12 +1,21 @@
 use std::ops::Range;
 
-use gpui_kit::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px, rgb};
+use gpui_kit::{
+    InteractiveElement, ParentElement, StatefulInteractiveElement, Styled,
+    base::CheckboxState,
+    component::{Sizable, Size, checkbox::Checkbox},
+    div, px, rgb,
+};
 use traccia::error;
 
 use crate::{FM, assets::icon, nav, ui};
 
 impl FM {
-    fn entry(&self, cx: &mut gpui_kit::Context<Self>, en: &nav::Entry) -> gpui_kit::Stateful<gpui_kit::Div> {
+    fn entry(
+        &self,
+        cx: &mut gpui_kit::Context<Self>,
+        en: &nav::Entry,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
         let path = en.path().to_path_buf();
 
         div()
@@ -18,15 +27,36 @@ impl FM {
             .gap_4()
             .px_4()
             .hover(|style| style.bg(rgb(0x252525)))
-            .on_click(cx.listener(move |this, _ev, _win, cx| {
-                if let Err(e) = this.navigate(&path, cx) {
+            .on_click(cx.listener(move |this, _ev, win, cx| {
+                if let Err(e) = this.navigate(&path, win, cx) {
                     error!("{}", e);
                 }
             }))
-            .child(ui::checkbox(
-                format!("e-checkbox-{}", en.path().display()),
-                true,
-            ))
+            .child(
+                ui::checkbox(
+                    format!("e-checkbox-{}", en.path().display()),
+                    self.selected.contains(en.path()),
+                    cx,
+                )
+                .on_change({
+                    let path = en.path().to_path_buf();
+                    let entity = cx.entity().downgrade();
+
+                    move |state, _, _, cx| {
+                        cx.stop_propagation();
+
+                        let _ = entity.update(cx, |this, cx| {
+                            if state == CheckboxState::Checked {
+                                this.selected.insert(path.clone());
+                            } else {
+                                this.selected.remove(&path);
+                            }
+
+                            cx.notify();
+                        });
+                    }
+                }),
+            )
             .child(icon(en.kind().icon()).size(px(32.)))
             .child(en.name().to_owned())
     }

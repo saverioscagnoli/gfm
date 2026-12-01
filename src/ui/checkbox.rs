@@ -1,22 +1,39 @@
-use crate::assets::icon;
-use gpui_kit::{Div, ElementId, Stateful, div, prelude::*, px, rgb};
+use gpui_kit::{
+    App, ElementId,
+    base::{Checkbox, CheckboxIndicator},
+    component::ActiveTheme,
+    prelude::*,
+    px,
+};
 
-pub fn checkbox(id: impl Into<ElementId>, checked: bool) -> Stateful<Div> {
-    div()
-        .id(id)
-        .size_4()
-        .flex()
+use crate::assets::icon;
+
+pub fn checkbox(id: impl Into<ElementId>, checked: bool, cx: &App) -> Checkbox {
+    let theme = cx.theme();
+
+    let bg = if checked { theme.primary } else { theme.muted };
+
+    let hover_bg = theme.accent;
+
+    Checkbox::new(id)
+        .checked(checked)
+        .size(px(20.))
         .flex_shrink_0()
+        .flex()
         .items_center()
         .justify_center()
-        .rounded_sm()
+        .rounded(theme.radius * 0.5)
         .cursor_pointer()
-        .border_1()
-        .border_color(rgb(0x606060))
-        .hover(|s| s.border_color(rgb(0x909090)))
-        .when(checked, |el| {
-            el.bg(rgb(0x4080df))
-                .border_color(rgb(0x4080df))
-                .child(icon("check.svg").size(px(12.)))
-        })
+        .bg(bg)
+        .child(
+            CheckboxIndicator::new()
+                .checked(checked)
+                .when(checked, |el| {
+                    el.child(
+                        icon("check.svg")
+                            .size(px(14.))
+                            .text_color(theme.primary_foreground),
+                    )
+                }),
+        )
 }

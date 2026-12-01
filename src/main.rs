@@ -9,8 +9,15 @@ mod ui;
 mod util;
 
 use futures_util::StreamExt;
-use gpui_kit::{div, prelude::*, px, rgb};
+use gpui_kit::{
+    base::input::{InputEvent, InputState},
+    component::Theme,
+    div,
+    prelude::*,
+    px, rgb,
+};
 use std::{
+    collections::HashSet,
     io,
     path::{Path, PathBuf},
 };
@@ -20,15 +27,18 @@ use udisks2::zbus;
 use crate::assets::Assets;
 
 struct FM {
+    focus: gpui_kit::FocusHandle,
     current: PathBuf,
     entries: Vec<nav::Entry>,
+    selected: HashSet<PathBuf>,
     places: Vec<(PathBuf, &'static str)>,
+    address: gpui_kit::Entity<InputState>,
     devices: Vec<nav::Device>,
-    devices_task: gpui_kit::Task<()>,
+    _devices_task: gpui_kit::Task<()>,
 }
 
 impl FM {
-    fn new(cx: &mut gpui_kit::Context<Self>) -> io::Result<Self> {
+    fn new(window: &mut gpui_kit::Window, cx: &mut gpui_kit::Context<Self>) -> io::Result<Self> {
         let path = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
         let places = [
             (dirs::desktop_dir(), "desktop.svg"),
@@ -44,26 +54,53 @@ impl FM {
         .filter_map(|(path, icon)| path.map(|path| (path, icon)))
         .collect::<Vec<_>>();
 
+        let address = cx.new(|cx| InputState::new(window, cx).placeholder("path"));
+
         let mut this = Self {
+            focus: cx.focus_handle(),
             entries: Vec::new(),
             current: path.clone(),
+            selected: HashSet::new(),
             places,
+            address,
             devices: Vec::new(),
-            devices_task: Self::watch_devices(cx),
+            _devices_task: Self::watch_devices(cx),
         };
 
-        this.navigate(&path, cx)?;
+        this.navigate(&path, window, cx)?;
         this.fetch_devices(cx);
+
+        cx.subscribe_in(&this.address, window, |this, input, event, win, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                let path = PathBuf::from(input.read(cx).value().as_str());
+
+                if let Err(e) = this.navigate(path, win, cx) {
+                    error!("{}", e);
+                } else {
+                    win.blur(cx);
+                }
+            }
+        })
+        .detach();
 
         Ok(this)
     }
 
-    fn navigate<P>(&mut self, path: P, cx: &mut gpui_kit::Context<Self>) -> io::Result<()>
+    fn navigate<P>(
+        &mut self,
+        path: P,
+        window: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::Context<Self>,
+    ) -> io::Result<()>
     where
         P: AsRef<Path>,
     {
         self.entries = nav::list_dir(&path)?;
         self.current = path.as_ref().to_path_buf();
+
+        self.address.update(cx, |state, cx| {
+            state.set_value(self.current.to_string_lossy().into_owned(), window, cx);
+        });
 
         cx.notify();
 
@@ -149,8 +186,13 @@ impl FM {
         })
     }
 
-    fn open_device(&mut self, device: nav::Device, cx: &mut gpui_kit::Context<Self>) {
-        cx.spawn(async move |this, cx| {
+    fn open_device(
+        &mut self,
+        device: nav::Device,
+        window: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |this, cx| {
             let result = async {
                 let client = udisks2::Client::new().await?;
                 device.mount(&client).await
@@ -159,8 +201,8 @@ impl FM {
 
             match result {
                 Ok(path) => {
-                    let _ = this.update(cx, |this, cx| {
-                        if let Err(e) = this.navigate(&path, cx) {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        if let Err(e) = this.navigate(&path, window, cx) {
                             error!("{}", e);
                         }
                     });
@@ -180,6 +222,7 @@ impl gpui_kit::Render for FM {
     ) -> impl IntoElement {
         div()
             .size_full()
+            .track_focus(&self.focus)
             .bg(rgb(0x181818))
             .text_color(rgb(0xffffff))
             .flex()
@@ -208,6 +251,32 @@ fn main() {
     gpui_kit::application()
         .with_assets(Assets)
         .run(|cx: &mut gpui_kit::App| {
+            gpui_kit::component::init(cx);
+
+            Theme::update(cx, |theme| {
+                theme.background = rgb(0x181818).into();
+                theme.foreground = rgb(0xe8e8e8).into();
+
+                theme.sidebar = rgb(0x1c1c1c).into();
+                theme.sidebar_foreground = rgb(0xe8e8e8).into();
+
+                theme.primary = rgb(0x505050).into();
+                theme.primary_foreground = rgb(0xffffff).into();
+
+                theme.muted = rgb(0x303030).into();
+                theme.muted_foreground = rgb(0x909090).into();
+
+                theme.accent = rgb(0x252525).into();
+                theme.accent_foreground = rgb(0xe8e8e8).into();
+
+                theme.border = rgb(0x333333).into();
+                theme.input = rgb(0x404040).into();
+                theme.ring = rgb(0x606060).into();
+                theme.caret = rgb(0xffffff).into();
+
+                theme.focus_ring = false;
+            });
+
             let bounds = gpui_kit::Bounds::centered(None, gpui_kit::size(px(1280.), px(720.)), cx);
 
             cx.open_window(
@@ -215,7 +284,7 @@ fn main() {
                     window_bounds: Some(gpui_kit::WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
-                |_, cx| cx.new(|cx| FM::new(cx).unwrap()),
+                |window, cx| cx.new(|cx| FM::new(window, cx).unwrap()),
             )
             .unwrap();
 
