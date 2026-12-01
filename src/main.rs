@@ -33,6 +33,7 @@ struct FM {
     selected: HashSet<PathBuf>,
     places: Vec<(PathBuf, &'static str)>,
     address: gpui_kit::Entity<InputState>,
+    files_scroll: gpui_kit::UniformListScrollHandle,
     devices: Vec<nav::Device>,
     _devices_task: gpui_kit::Task<()>,
 }
@@ -41,6 +42,7 @@ impl FM {
     fn new(window: &mut gpui_kit::Window, cx: &mut gpui_kit::Context<Self>) -> io::Result<Self> {
         let path = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
         let places = [
+            (dirs::home_dir(), "home.svg"),
             (dirs::desktop_dir(), "desktop.svg"),
             (dirs::document_dir(), "documents.svg"),
             (dirs::download_dir(), "downloads.svg"),
@@ -63,6 +65,7 @@ impl FM {
             selected: HashSet::new(),
             places,
             address,
+            files_scroll: gpui_kit::UniformListScrollHandle::new(),
             devices: Vec::new(),
             _devices_task: Self::watch_devices(cx),
         };
@@ -97,6 +100,7 @@ impl FM {
     {
         self.entries = nav::list_dir(&path)?;
         self.current = path.as_ref().to_path_buf();
+        self.selected.clear();
 
         self.address.update(cx, |state, cx| {
             state.set_value(self.current.to_string_lossy().into_owned(), window, cx);
@@ -227,18 +231,30 @@ impl gpui_kit::Render for FM {
             .text_color(rgb(0xffffff))
             .flex()
             .flex_col()
+            .overflow_hidden()
             .child(self.topbar())
-            .child(ui::h_separator())
-            .child(self.navbar(cx))
             .child(ui::h_separator())
             .child(
                 div()
                     .w_full()
-                    .h_full()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
                     .flex()
                     .child(self.sidebar(cx))
                     .child(ui::v_separator())
-                    .child(self.files(cx)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .overflow_hidden()
+                            .flex()
+                            .flex_col()
+                            .child(self.navbar(cx))
+                            .child(ui::h_separator())
+                            .child(self.files(cx)),
+                    ),
             )
             .child(ui::h_separator())
             .child(self.bottombar())
@@ -275,6 +291,8 @@ fn main() {
                 theme.caret = rgb(0xffffff).into();
 
                 theme.focus_ring = false;
+
+                theme.progress_bar = rgb(0xffffff).into();
             });
 
             let bounds = gpui_kit::Bounds::centered(None, gpui_kit::size(px(1280.), px(720.)), cx);

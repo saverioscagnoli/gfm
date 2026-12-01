@@ -194,6 +194,14 @@ pub struct Device {
     pub hidden: bool,
     pub system: bool,
     pub has_filesystem: bool,
+
+    // Filesystem statistics
+    pub usage: Option<DiskUsage>,
+
+    // Physical drive statistics
+    pub drive_id: String,
+    pub drive_size: u64,
+    pub drive_usage: Option<DiskUsage>,
 }
 
 impl Device {
@@ -210,11 +218,8 @@ impl Device {
     }
 
     pub fn visible(&self) -> bool {
-        if self.is_root() {
-            return true;
-        }
-
-        !self.hidden && self.has_filesystem && (self.removable || self.bus == "usb")
+        self.is_root()
+            || (!self.hidden && self.has_filesystem && (self.removable || self.bus == "usb"))
     }
 
     pub fn name(&self) -> String {
@@ -237,6 +242,10 @@ impl Device {
         }
     }
 
+    pub fn display_usage(&self) -> Option<DiskUsage> {
+        self.drive_usage.or(self.usage)
+    }
+
     pub async fn mount(&self, client: &udisks2::Client) -> udisks2::Result<PathBuf> {
         let object = client.object(self.id.as_str())?;
         let fs = object.filesystem().await?;
@@ -248,6 +257,40 @@ impl Device {
         let path = fs.mount(Default::default()).await?;
 
         Ok(PathBuf::from(path))
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct DiskUsage {
+    pub total: u64,
+    pub used: u64,
+    pub free: u64,
+    pub available: u64,
+}
+
+impl DiskUsage {
+    pub fn from_path(path: &Path) -> io::Result<Self> {
+        let stat = nix::sys::statvfs::statvfs(path)?;
+        let block_size = stat.fragment_size() as u64;
+
+        let total = stat.blocks() as u64 * block_size;
+        let free = stat.blocks_free() as u64 * block_size;
+        let available = stat.blocks_available() as u64 * block_size;
+
+        Ok(Self {
+            total,
+            used: total.saturating_sub(free),
+            free,
+            available,
+        })
+    }
+
+    pub fn percentage(&self) -> f32 {
+        if self.total == 0 {
+            return 0.;
+        }
+
+        (self.used as f64 / self.total as f64 * 100.).clamp(0., 100.) as f32
     }
 }
 
@@ -264,24 +307,37 @@ pub async fn list_devices(client: &udisks2::Client) -> udisks2::Result<Vec<Devic
 
         let object = client.object(id.clone())?;
         let block = object.block().await?;
+
         let partition = has_interface("org.freedesktop.UDisks2.Partition");
-        let parent = match partition {
-            true => Some(object.partition().await?.table().await?.to_string()),
-            false => None,
+
+        let has_filesystem = has_interface("org.freedesktop.UDisks2.Filesystem");
+
+        let parent = if partition {
+            Some(object.partition().await?.table().await?.to_string())
+        } else {
+            None
         };
 
-        let mount_points = match has_interface("org.freedesktop.UDisks2.Filesystem") {
-            true => object
+        let mount_points: Vec<PathBuf> = if has_filesystem {
+            object
                 .filesystem()
                 .await?
                 .mount_points()
                 .await?
                 .into_iter()
                 .map(util::bytes_to_path)
-                .collect(),
-            false => Vec::new(),
+                .collect()
+        } else {
+            Vec::new()
         };
 
+        let usage = mount_points
+            .first()
+            .and_then(|path| DiskUsage::from_path(path).ok());
+
+        let drive_id = block.drive().await?.to_string();
+
+        let mut drive_size = 0;
         let mut kind = DeviceKind::Unknown;
         let mut bus = String::new();
         let mut model = String::new();
@@ -295,6 +351,7 @@ pub async fn list_devices(client: &udisks2::Client) -> udisks2::Result<Vec<Devic
                 model = drive.model().await?;
                 removable = drive.removable().await?;
                 ejectable = drive.ejectable().await?;
+                drive_size = drive.size().await?;
             }
             Err(e) => {
                 error!("{id} | failed to get drive: {e}");
@@ -317,10 +374,15 @@ pub async fn list_devices(client: &udisks2::Client) -> udisks2::Result<Vec<Devic
             mount_points,
             hidden: block.hint_ignore().await?,
             system: block.hint_system().await?,
-            has_filesystem: has_interface("org.freedesktop.UDisks2.Filesystem"),
+            has_filesystem,
+            usage,
+            drive_id,
+            drive_size,
+            drive_usage: None,
         });
     }
 
+    util::aggregate_drive_usage(&mut devices);
     devices.sort_by(|a, b| a.path.cmp(&b.path));
 
     Ok(devices)

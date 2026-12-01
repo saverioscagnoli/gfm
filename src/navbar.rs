@@ -66,6 +66,55 @@ impl FM {
                     .active(|s| s.bg(rgb(0x363636)))
                     .child(icon("arrowright.svg").size(px(18.))),
             )
+            .child(
+                div()
+                    .id("refresh")
+                    .size_8()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_center()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(0x252525)))
+                    .active(|s| s.bg(rgb(0x363636)))
+                    .on_click(cx.listener(|this, _, win, cx| {
+                        let current = this.current.clone();
+
+                        if let Err(e) = this.navigate(&current, win, cx) {
+                            error!("{}", e);
+                        }
+                    }))
+                    .child(icon("refresh.svg").size(px(18.))),
+            )
             .child(Input::new(&self.address).flex_1())
+            .child(
+                div()
+                    .id("local-search")
+                    .size_8()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_center()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(0x252525)))
+                    .active(|s| s.bg(rgb(0x363636)))
+                    .child(icon("search-local.svg").size(px(18.))),
+            )
+            .child(
+                div()
+                    .id("global-search")
+                    .size_8()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_center()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(0x252525)))
+                    .active(|s| s.bg(rgb(0x363636)))
+                    .child(icon("search.svg").size(px(18.))),
+            )
     }
 }
