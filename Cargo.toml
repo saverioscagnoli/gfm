@@ -10,6 +10,7 @@ gpui-kit = "0.12.0"
 nix = { version = "0.32.0", features = ["fs"] }
 rust-embed = "8.14.0"
 traccia = "4.2.2"
+trash = "5.4.0"
 udisks2 = "0.4.0"
 
 [profile.release]

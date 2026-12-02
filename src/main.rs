@@ -13,14 +13,12 @@ mod ui;
 mod util;
 
 use futures_util::StreamExt;
-use gpui_kit::base::StyledExt;
 use gpui_kit::base::input::InputEvent;
 use gpui_kit::base::input::InputState;
 use gpui_kit::component::Theme;
 use gpui_kit::div;
 use gpui_kit::prelude::*;
 use gpui_kit::px;
-use gpui_kit::rgb;
 use std::collections::HashSet;
 use std::io;
 use std::path::Path;
@@ -253,7 +251,13 @@ impl gpui_kit::Render for FM {
             .flex_col()
             .overflow_hidden()
             .key_context(hotkeys::CONTEXT)
+            .on_action(cx.listener(Self::on_new_empty_file))
+            .on_action(cx.listener(Self::on_copy))
             .on_action(cx.listener(Self::on_cut))
+            .on_action(cx.listener(Self::on_paste))
+            .on_action(cx.listener(Self::on_trash))
+            .on_action(cx.listener(Self::on_go))
+            .on_action(cx.listener(Self::on_go_up))
             .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_toggle_hidden_files))
             .on_action(cx.listener(Self::on_quit))
@@ -296,44 +300,6 @@ fn main() {
             hotkeys::init(cx);
 
             cx.set_text_rendering_mode(gpui_kit::TextRenderingMode::Subpixel);
-
-            Theme::update(cx, |theme| {
-                theme.background = rgb(0x181818).into();
-                theme.foreground = rgb(0xe8e8e8).into();
-
-                theme.sidebar = rgb(0x1c1c1c).into();
-                theme.sidebar_foreground = rgb(0xe8e8e8).into();
-
-                theme.primary = rgb(0x505050).into();
-                theme.primary_foreground = rgb(0xffffff).into();
-
-                theme.muted = rgb(0x303030).into();
-                theme.muted_foreground = rgb(0x909090).into();
-
-                theme.accent = rgb(0x252525).into();
-                theme.accent_foreground = rgb(0xe8e8e8).into();
-
-                theme.border = rgb(0x333333).into();
-                theme.input = rgb(0x404040).into();
-                theme.ring = rgb(0x606060).into();
-                theme.caret = rgb(0xffffff).into();
-
-                theme.focus_ring = false;
-
-                theme.progress_bar = rgb(0xffffff).into();
-                theme.popover = rgb(0x252525).into();
-                theme.popover_foreground = rgb(0xe8e8e8).into();
-
-                // Menu buttons
-                theme.secondary = rgb(0x252525).into();
-                theme.secondary_foreground = rgb(0xe8e8e8).into();
-                theme.secondary_hover = rgb(0x303030).into();
-                theme.secondary_active = rgb(0x363636).into();
-
-                // Hovered menu items
-                theme.accent = rgb(0x363636).into();
-                theme.accent_foreground = rgb(0xffffff).into();
-            });
 
             let bounds = gpui_kit::Bounds::centered(None, gpui_kit::size(px(1280.), px(720.)), cx);
 

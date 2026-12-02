@@ -13,6 +13,7 @@ use gpui_kit::rgb;
 use traccia::error;
 
 use crate::FM;
+use crate::actions;
 use crate::assets::icon;
 
 impl FM {
@@ -36,12 +37,8 @@ impl FM {
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(0x252525)))
                     .active(|s| s.bg(rgb(0x363636)))
-                    .on_click(cx.listener(|this, _, win, cx| {
-                        if let Some(parent) = this.current.parent().map(Path::to_path_buf)
-                            && let Err(e) = this.navigate(parent, win, cx)
-                        {
-                            error!("{}", e);
-                        }
+                    .on_click(cx.listener(|_, _, win, cx| {
+                        win.dispatch_action(Box::new(actions::GoUp), cx);
                     }))
                     .tooltip(|window, cx| Tooltip::new("Go to parent directory").build(window, cx))
                     .tooltip_show_delay(Duration::ZERO)
@@ -92,11 +89,7 @@ impl FM {
                     .hover(|s| s.bg(rgb(0x252525)))
                     .active(|s| s.bg(rgb(0x363636)))
                     .on_click(cx.listener(|this, _, win, cx| {
-                        let current = this.current.clone();
-
-                        if let Err(e) = this.navigate(&current, win, cx) {
-                            error!("{}", e);
-                        }
+                        win.dispatch_action(Box::new(actions::Go(this.current.clone())), cx)
                     }))
                     .tooltip(|window, cx| Tooltip::new("Refresh").build(window, cx))
                     .tooltip_show_delay(Duration::ZERO)

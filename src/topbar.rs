@@ -1,15 +1,21 @@
+use std::ops::Div;
+
 use gpui_kit::ParentElement;
 use gpui_kit::Styled;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::Size;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::div;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::px;
 use gpui_kit::rgb;
+use nix::libc::ethhdr;
 
 use crate::FM;
+use crate::actions;
 use crate::actions::*;
 use crate::assets::menu_icon;
 
@@ -46,6 +52,11 @@ impl FM {
                                     cx,
                                     |menu, _, _| {
                                         menu.menu_element_with_icon(
+                                            menu_icon("file.svg"),
+                                            Box::new(NewEmptyFile),
+                                            |_, _| div().pl(px(MENU_ICON_GAP)).child("New File"),
+                                        )
+                                        .menu_element_with_icon(
                                             menu_icon("folder.svg"),
                                             Box::new(NewFolder),
                                             |_, _| div().pl(px(MENU_ICON_GAP)).child("New Folder"),
@@ -73,8 +84,9 @@ impl FM {
                     .with_size(Size::Small)
                     .dropdown_menu({
                         let focus = focus.clone();
+                        let selected_len = self.selected.len();
 
-                        move |menu, _, _| {
+                        move |menu, _, cx| {
                             menu.action_context(focus.clone())
                                 .min_w(px(220.))
                                 .menu_element_with_icon(
@@ -101,7 +113,17 @@ impl FM {
                                 .menu_element_with_icon(
                                     menu_icon("trash.svg"),
                                     Box::new(Delete),
-                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Delete"),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Move to trash"),
+                                )
+                                .menu_element_with_icon(
+                                    menu_icon("trash.svg").text_color(rgb(0xf87171)),
+                                    Box::new(Delete),
+                                    |_, _| {
+                                        div()
+                                            .pl(px(MENU_ICON_GAP))
+                                            .child("Delete")
+                                            .text_color(rgb(0xf87171))
+                                    },
                                 )
                         }
                     }),
@@ -113,6 +135,7 @@ impl FM {
                     .with_size(Size::Small)
                     .dropdown_menu({
                         let focus = focus.clone();
+                        let current = self.current.clone();
 
                         move |menu, _, _| {
                             menu.action_context(focus.clone())
@@ -120,7 +143,7 @@ impl FM {
                                 .max_w(px(220.))
                                 .menu_element_with_icon(
                                     menu_icon("refresh.svg"),
-                                    Box::new(Refresh),
+                                    Box::new(Go(current.clone())),
                                     |_, _| div().pl(px(MENU_ICON_GAP)).child("Refresh"),
                                 )
                                 .separator()
@@ -155,6 +178,70 @@ impl FM {
                                 Box::new(GoForward),
                                 |_, _| div().pl(px(MENU_ICON_GAP)).child("Forward"),
                             )
+                            .separator()
+                            .when_some(dirs::home_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("home.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Home"),
+                                )
+                            })
+                            .when_some(dirs::desktop_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("desktop.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Desktop"),
+                                )
+                            })
+                            .when_some(dirs::document_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("documents.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Documents"),
+                                )
+                            })
+                            .when_some(dirs::download_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("downloads.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Downloads"),
+                                )
+                            })
+                            .when_some(dirs::audio_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("music.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Music"),
+                                )
+                            })
+                            .when_some(dirs::picture_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("pictures.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Pictures"),
+                                )
+                            })
+                            .when_some(dirs::public_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("public.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Public"),
+                                )
+                            })
+                            .when_some(dirs::template_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("templates.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Templates"),
+                                )
+                            })
+                            .when_some(dirs::video_dir(), |menu, path| {
+                                menu.menu_element_with_icon(
+                                    menu_icon("videos.svg"),
+                                    Box::new(actions::Go(path)),
+                                    |_, _| div().pl(px(MENU_ICON_GAP)).child("Videos"),
+                                )
+                            })
                     }),
             )
     }
