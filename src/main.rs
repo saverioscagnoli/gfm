@@ -48,7 +48,10 @@ struct FM {
 }
 
 impl FM {
-    fn new(window: &mut gpui_kit::Window, cx: &mut gpui_kit::Context<Self>) -> io::Result<Self> {
+    pub fn new(
+        window: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::Context<Self>,
+    ) -> io::Result<Self> {
         let path = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
         let places = [
             (dirs::home_dir(), "home.svg"),
@@ -251,7 +254,14 @@ impl gpui_kit::Render for FM {
             .flex_col()
             .overflow_hidden()
             .key_context(hotkeys::CONTEXT)
+            .on_action(cx.listener(Self::on_new_tab))
+            .on_action(cx.listener(Self::on_new_window))
+            .on_action(cx.listener(Self::on_new_folder))
             .on_action(cx.listener(Self::on_new_empty_file))
+            .on_action(cx.listener(Self::on_open_terminal))
+            .on_action(cx.listener(Self::on_close_tab))
+            .on_action(cx.listener(Self::on_close_window))
+            .on_action(cx.listener(Self::on_close_all_windows))
             .on_action(cx.listener(Self::on_copy))
             .on_action(cx.listener(Self::on_cut))
             .on_action(cx.listener(Self::on_paste))
@@ -260,7 +270,6 @@ impl gpui_kit::Render for FM {
             .on_action(cx.listener(Self::on_go_up))
             .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_toggle_hidden_files))
-            .on_action(cx.listener(Self::on_quit))
             .child(self.topbar())
             .child(ui::h_separator())
             .child(

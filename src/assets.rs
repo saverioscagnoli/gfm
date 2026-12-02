@@ -9,6 +9,8 @@ use gpui_kit::rgb;
 use gpui_kit::svg;
 use rust_embed::RustEmbed;
 
+const MENU_ICON_GAP: f32 = 5.0;
+
 #[derive(RustEmbed)]
 #[folder = "assets/"]
 pub struct Assets;
@@ -38,4 +40,5 @@ pub fn menu_icon(path: &str) -> Icon {
     Icon::default()
         .path(SharedString::from(format!("icons/{path}")))
         .size(px(16.))
+        .mx(px(MENU_ICON_GAP))
 }

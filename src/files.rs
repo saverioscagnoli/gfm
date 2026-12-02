@@ -45,6 +45,15 @@ impl FM {
             .when(selected, |el| el.bg(rgb(0x363636)))
             .on_click(
                 cx.listener(move |this, ev: &gpui_kit::ClickEvent, win, cx| {
+                    if ev.modifiers().control && ev.standard_click() {
+                        if selected {
+                            this.selected.remove(&path);
+                        } else {
+                            this.selected.insert(path.clone());
+                        }
+                        return;
+                    }
+
                     if ev.click_count() == 2 && is_dir {
                         if let Err(e) = this.navigate(&path, win, cx) {
                             error!("{}", e);
