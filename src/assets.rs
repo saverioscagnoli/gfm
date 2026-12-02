@@ -1,6 +1,12 @@
 use std::borrow::Cow;
 
-use gpui_kit::{AssetSource, SharedString, Styled, px, rgb, svg};
+use gpui_kit::AssetSource;
+use gpui_kit::SharedString;
+use gpui_kit::Styled;
+use gpui_kit::component::Icon;
+use gpui_kit::px;
+use gpui_kit::rgb;
+use gpui_kit::svg;
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
@@ -26,4 +32,10 @@ pub fn icon(path: &str) -> gpui_kit::Svg {
         .size(px(20.))
         .flex_shrink_0()
         .text_color(rgb(0xffffff))
+}
+
+pub fn menu_icon(path: &str) -> Icon {
+    Icon::default()
+        .path(SharedString::from(format!("icons/{path}")))
+        .size(px(16.))
 }

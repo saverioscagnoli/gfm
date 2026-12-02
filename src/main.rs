@@ -1,40 +1,51 @@
+mod actions;
 mod assets;
 mod bottombar;
 mod files;
+mod hotkeys;
 mod nav;
 mod navbar;
+mod settings;
 mod sidebar;
+mod theme;
 mod topbar;
 mod ui;
 mod util;
 
 use futures_util::StreamExt;
-use gpui_kit::{
-    base::input::{InputEvent, InputState},
-    component::Theme,
-    div,
-    prelude::*,
-    px, rgb,
-};
-use std::{
-    collections::HashSet,
-    io,
-    path::{Path, PathBuf},
-};
+use gpui_kit::base::StyledExt;
+use gpui_kit::base::input::InputEvent;
+use gpui_kit::base::input::InputState;
+use gpui_kit::component::Theme;
+use gpui_kit::div;
+use gpui_kit::prelude::*;
+use gpui_kit::px;
+use gpui_kit::rgb;
+use std::collections::HashSet;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 use traccia::error;
 use udisks2::zbus;
 
 use crate::assets::Assets;
+use crate::settings::Settings;
 
 struct FM {
+    // App components
     focus: gpui_kit::FocusHandle,
+    files_scroll: gpui_kit::UniformListScrollHandle,
+
+    // State
+    settings: Settings,
     current: PathBuf,
     entries: Vec<nav::Entry>,
     selected: HashSet<PathBuf>,
     places: Vec<(PathBuf, &'static str)>,
     address: gpui_kit::Entity<InputState>,
-    files_scroll: gpui_kit::UniformListScrollHandle,
     devices: Vec<nav::Device>,
+
+    // Tasks
     _devices_task: gpui_kit::Task<()>,
 }
 
@@ -60,12 +71,13 @@ impl FM {
 
         let mut this = Self {
             focus: cx.focus_handle(),
-            entries: Vec::new(),
+            files_scroll: gpui_kit::UniformListScrollHandle::new(),
+            settings: Settings::default(),
             current: path.clone(),
+            entries: Vec::new(),
             selected: HashSet::new(),
             places,
             address,
-            files_scroll: gpui_kit::UniformListScrollHandle::new(),
             devices: Vec::new(),
             _devices_task: Self::watch_devices(cx),
         };
@@ -83,6 +95,12 @@ impl FM {
                     win.blur(cx);
                 }
             }
+        })
+        .detach();
+
+        cx.observe_window_appearance(window, |_, window, cx| {
+            theme::apply(window.appearance().into(), cx);
+            cx.notify();
         })
         .detach();
 
@@ -224,14 +242,21 @@ impl gpui_kit::Render for FM {
         _window: &mut gpui_kit::Window,
         cx: &mut gpui_kit::Context<Self>,
     ) -> impl IntoElement {
+        let theme = Theme::global(cx);
+
         div()
             .size_full()
             .track_focus(&self.focus)
-            .bg(rgb(0x181818))
-            .text_color(rgb(0xffffff))
+            .bg(theme.background)
+            .text_color(theme.foreground)
             .flex()
             .flex_col()
             .overflow_hidden()
+            .key_context(hotkeys::CONTEXT)
+            .on_action(cx.listener(Self::on_cut))
+            .on_action(cx.listener(Self::on_select_all))
+            .on_action(cx.listener(Self::on_toggle_hidden_files))
+            .on_action(cx.listener(Self::on_quit))
             .child(self.topbar())
             .child(ui::h_separator())
             .child(
@@ -268,6 +293,9 @@ fn main() {
         .with_assets(Assets)
         .run(|cx: &mut gpui_kit::App| {
             gpui_kit::component::init(cx);
+            hotkeys::init(cx);
+
+            cx.set_text_rendering_mode(gpui_kit::TextRenderingMode::Subpixel);
 
             Theme::update(cx, |theme| {
                 theme.background = rgb(0x181818).into();
@@ -293,6 +321,18 @@ fn main() {
                 theme.focus_ring = false;
 
                 theme.progress_bar = rgb(0xffffff).into();
+                theme.popover = rgb(0x252525).into();
+                theme.popover_foreground = rgb(0xe8e8e8).into();
+
+                // Menu buttons
+                theme.secondary = rgb(0x252525).into();
+                theme.secondary_foreground = rgb(0xe8e8e8).into();
+                theme.secondary_hover = rgb(0x303030).into();
+                theme.secondary_active = rgb(0x363636).into();
+
+                // Hovered menu items
+                theme.accent = rgb(0x363636).into();
+                theme.accent_foreground = rgb(0xffffff).into();
             });
 
             let bounds = gpui_kit::Bounds::centered(None, gpui_kit::size(px(1280.), px(720.)), cx);
@@ -302,7 +342,10 @@ fn main() {
                     window_bounds: Some(gpui_kit::WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
-                |window, cx| cx.new(|cx| FM::new(window, cx).unwrap()),
+                |window, cx| {
+                    theme::apply(window.appearance().into(), cx);
+                    cx.new(|cx| FM::new(window, cx).unwrap())
+                },
             )
             .unwrap();
 

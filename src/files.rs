@@ -1,16 +1,21 @@
 use std::ops::Range;
 
-use gpui_kit::{
-    InteractiveElement, ParentElement, StatefulInteractiveElement, Styled,
-    base::CheckboxState,
-    component::{Sizable, Size, checkbox::Checkbox, scroll::ScrollableElement},
-    div,
-    prelude::FluentBuilder,
-    px, rgb,
-};
+use gpui_kit::InteractiveElement;
+use gpui_kit::ParentElement;
+use gpui_kit::StatefulInteractiveElement;
+use gpui_kit::Styled;
+use gpui_kit::base::CheckboxState;
+use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::div;
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::px;
+use gpui_kit::rgb;
 use traccia::error;
 
-use crate::{FM, assets::icon, nav, ui};
+use crate::FM;
+use crate::assets::icon;
+use crate::nav;
+use crate::ui;
 
 impl FM {
     fn entry(
@@ -76,6 +81,14 @@ impl FM {
     }
 
     pub fn files(&self, cx: &mut gpui_kit::Context<Self>) -> impl gpui_kit::IntoElement {
+        let indices = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| self.settings.show_hidden || !entry.is_hidden())
+            .map(|(i, _)| i)
+            .collect::<Vec<_>>();
+
         div()
             .relative()
             .flex()
@@ -85,10 +98,10 @@ impl FM {
             .child(
                 gpui_kit::uniform_list(
                     "files",
-                    self.entries.len(),
-                    cx.processor(|this, range: Range<usize>, _window, cx| {
+                    indices.len(),
+                    cx.processor(move |this, range: Range<usize>, _window, cx| {
                         range
-                            .map(|i| this.entry(cx, &this.entries[i]))
+                            .map(|i| this.entry(cx, &this.entries[indices[i]]))
                             .collect::<Vec<_>>()
                     }),
                 )

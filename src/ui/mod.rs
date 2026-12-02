@@ -1,6 +1,9 @@
 mod checkbox;
 
-use gpui_kit::{Styled, div, px, rgb};
+use gpui_kit::Styled;
+use gpui_kit::div;
+use gpui_kit::px;
+use gpui_kit::rgb;
 
 pub use checkbox::*;
 

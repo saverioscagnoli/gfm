@@ -11,3 +11,6 @@ nix = { version = "0.32.0", features = ["fs"] }
 rust-embed = "8.14.0"
 traccia = "4.2.2"
 udisks2 = "0.4.0"
+
+[profile.release]
+strip = "symbols"

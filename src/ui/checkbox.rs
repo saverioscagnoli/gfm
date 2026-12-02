@@ -1,19 +1,16 @@
-use gpui_kit::{
-    App, ElementId,
-    base::{Checkbox, CheckboxIndicator},
-    component::ActiveTheme,
-    prelude::*,
-    px,
-};
+use gpui_kit::App;
+use gpui_kit::ElementId;
+use gpui_kit::base::Checkbox;
+use gpui_kit::base::CheckboxIndicator;
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::prelude::*;
+use gpui_kit::px;
 
 use crate::assets::icon;
 
 pub fn checkbox(id: impl Into<ElementId>, checked: bool, cx: &App) -> Checkbox {
     let theme = cx.theme();
-
     let bg = if checked { theme.primary } else { theme.muted };
-
-    let hover_bg = theme.accent;
 
     Checkbox::new(id)
         .checked(checked)

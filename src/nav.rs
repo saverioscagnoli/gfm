@@ -7,7 +7,7 @@ use std::{
 use traccia::error;
 use udisks2::{
     drive::{DriveProxy, RotationRate},
-    zbus::{self, message::Type, object_server},
+    zbus::{self, message::Type},
 };
 
 use crate::util;
@@ -75,6 +75,13 @@ impl Entry {
     #[inline]
     pub fn is_dir(&self) -> bool {
         self.kind == EntryKind::Directory
+    }
+
+    #[inline]
+    pub fn is_hidden(&self) -> bool {
+        self.path
+            .file_name()
+            .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
     }
 }
 

@@ -1,12 +1,19 @@
 use std::path::Path;
+use std::time::Duration;
 
-use gpui_kit::{
-    InteractiveElement, ParentElement, Role::Button, StatefulInteractiveElement, Styled,
-    component::input::Input, div, px, rgb,
-};
+use gpui_kit::InteractiveElement;
+use gpui_kit::ParentElement;
+use gpui_kit::StatefulInteractiveElement;
+use gpui_kit::Styled;
+use gpui_kit::component::input::Input;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::div;
+use gpui_kit::px;
+use gpui_kit::rgb;
 use traccia::error;
 
-use crate::{FM, assets::icon};
+use crate::FM;
+use crate::assets::icon;
 
 impl FM {
     pub fn navbar(&self, cx: &mut gpui_kit::Context<Self>) -> impl gpui_kit::IntoElement {
@@ -36,6 +43,8 @@ impl FM {
                             error!("{}", e);
                         }
                     }))
+                    .tooltip(|window, cx| Tooltip::new("Go to parent directory").build(window, cx))
+                    .tooltip_show_delay(Duration::ZERO)
                     .child(icon("arrowup.svg").size(px(18.))),
             )
             .child(
@@ -50,6 +59,8 @@ impl FM {
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(0x252525)))
                     .active(|s| s.bg(rgb(0x363636)))
+                    .tooltip(|window, cx| Tooltip::new("Go back").build(window, cx))
+                    .tooltip_show_delay(Duration::ZERO)
                     .child(icon("arrowleft.svg").size(px(18.))),
             )
             .child(
@@ -64,6 +75,8 @@ impl FM {
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(0x252525)))
                     .active(|s| s.bg(rgb(0x363636)))
+                    .tooltip(|window, cx| Tooltip::new("Go forward").build(window, cx))
+                    .tooltip_show_delay(Duration::ZERO)
                     .child(icon("arrowright.svg").size(px(18.))),
             )
             .child(
@@ -85,6 +98,8 @@ impl FM {
                             error!("{}", e);
                         }
                     }))
+                    .tooltip(|window, cx| Tooltip::new("Refresh").build(window, cx))
+                    .tooltip_show_delay(Duration::ZERO)
                     .child(icon("refresh.svg").size(px(18.))),
             )
             .child(Input::new(&self.address).flex_1())
@@ -100,6 +115,8 @@ impl FM {
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(0x252525)))
                     .active(|s| s.bg(rgb(0x363636)))
+                    .tooltip(|window, cx| Tooltip::new("Search current folder").build(window, cx))
+                    .tooltip_show_delay(Duration::ZERO)
                     .child(icon("search-local.svg").size(px(18.))),
             )
             .child(
@@ -114,6 +131,8 @@ impl FM {
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(0x252525)))
                     .active(|s| s.bg(rgb(0x363636)))
+                    .tooltip(|window, cx| Tooltip::new("Search all files").build(window, cx))
+                    .tooltip_show_delay(Duration::ZERO)
                     .child(icon("search.svg").size(px(18.))),
             )
     }
