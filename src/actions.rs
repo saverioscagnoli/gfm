@@ -1,5 +1,6 @@
 use gpui_kit as gpui;
 use gpui_kit::AppContext;
+use gpui_kit::Focusable;
 use gpui_kit::base::Root;
 
 use std::fs;
@@ -13,6 +14,7 @@ use traccia::warn;
 use crate::FM;
 use crate::settings::SortingBy;
 use crate::settings::SortingOrder;
+use crate::settings::View;
 
 gpui::actions!(
     fm,
@@ -58,9 +60,25 @@ pub struct SetSortingBy(pub SortingBy);
 pub struct SetSortingOrder(pub SortingOrder);
 
 #[derive(Action)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[action(namespace = fm, no_json)]
+pub struct SetView(pub View);
+
+#[derive(Action)]
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
 #[action(namespace = fm, no_json)]
 pub struct Go(pub PathBuf);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SearchScope {
+    Local,
+    Global,
+}
+
+#[derive(Action)]
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[action(namespace=fm, no_json)]
+pub struct ToggleSearch(pub SearchScope);
 
 impl FM {
     pub fn on_new_tab(&mut self, _: &NewTab, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
@@ -340,6 +358,18 @@ impl FM {
         );
     }
 
+    pub fn on_set_view(
+        &mut self,
+        action: &SetView,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.settings.view = action.0;
+        cx.notify();
+
+        info!("set view mode to {:?}", self.settings.view);
+    }
+
     pub fn on_go(&mut self, action: &Go, win: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
         let path = &action.0;
 
@@ -357,5 +387,28 @@ impl FM {
         } else {
             warn!("there is no parent folder");
         }
+    }
+
+    pub fn on_toggle_search(
+        &mut self,
+        action: &ToggleSearch,
+        win: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.search_scope = if self.search_scope == Some(action.0) {
+            self.search.update(cx, |state, cx| {
+                state.set_value("", win, cx);
+            });
+
+            self.focus.focus(win, cx);
+            None
+        } else {
+            self.search.read(cx).focus_handle(cx).focus(win, cx);
+            Some(action.0)
+        };
+
+        cx.notify();
+
+        info!("set search scope to {:?}", self.search_scope);
     }
 }

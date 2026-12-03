@@ -30,6 +30,7 @@ use traccia::error;
 use traccia::info;
 use udisks2::zbus;
 
+use crate::actions::SearchScope;
 use crate::assets::Assets;
 use crate::settings::Settings;
 
@@ -45,12 +46,17 @@ struct FM {
     selected: HashSet<PathBuf>,
     places: Vec<(PathBuf, &'static str)>,
     address: gpui::Entity<InputState>,
+    search_scope: Option<SearchScope>,
+    search: gpui::Entity<InputState>,
+    search_results: Vec<nav::Entry>,
+    searching: bool,
     devices: Vec<nav::Device>,
     active_menu: Option<topbar::ActiveMenu>,
 
     watcher: Option<notify::RecommendedWatcher>,
 
     // Tasks
+    _search_task: Option<gpui::Task<()>>,
     _devices_task: gpui::Task<()>,
     _watcher_task: Option<gpui::Task<()>>,
 }
@@ -74,7 +80,8 @@ impl FM {
         .filter_map(|(path, icon)| path.map(|path| (path, icon)))
         .collect::<Vec<_>>();
 
-        let address = cx.new(|cx| InputState::new(window, cx).placeholder("path"));
+        let address = cx.new(|cx| InputState::new(window, cx).placeholder("Path"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
 
         let mut this = Self {
             focus: cx.focus_handle(),
@@ -85,9 +92,14 @@ impl FM {
             selected: HashSet::new(),
             places,
             address,
+            search_scope: None,
+            search,
+            search_results: Vec::new(),
+            searching: false,
             devices: Vec::new(),
             active_menu: None,
             watcher: None,
+            _search_task: None,
             _devices_task: Self::watch_devices(cx),
             _watcher_task: None,
         };
@@ -95,8 +107,8 @@ impl FM {
         this.navigate(&path, window, cx)?;
         this.fetch_devices(cx);
 
-        cx.subscribe_in(&this.address, window, |this, input, event, win, cx| {
-            if matches!(event, InputEvent::PressEnter { .. }) {
+        cx.subscribe_in(&this.address, window, |this, input, ev, win, cx| {
+            if matches!(ev, InputEvent::PressEnter { .. }) {
                 let path = PathBuf::from(input.read(cx).value().as_str());
 
                 if let Err(e) = this.navigate(path, win, cx) {
@@ -104,6 +116,25 @@ impl FM {
                 } else {
                     win.blur(cx);
                 }
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&this.search, window, |this, input, ev, _, cx| {
+            if !matches!(ev, InputEvent::Change) {
+                return;
+            }
+
+            let query = input.read(cx).value().to_string();
+
+            match this.search_scope {
+                Some(SearchScope::Global) => {
+                    this.search_global(query, cx);
+                }
+                Some(SearchScope::Local) => {
+                    cx.notify();
+                }
+                None => {}
             }
         })
         .detach();
@@ -131,6 +162,7 @@ impl FM {
         self.entries = nav::list_dir(&path)?;
         self.current = path.as_ref().to_path_buf();
         self.selected.clear();
+        self.stop_search(win, cx);
 
         self.address.update(cx, |state, cx| {
             state.set_value(self.current.to_string_lossy().into_owned(), win, cx);
@@ -287,6 +319,49 @@ impl FM {
 
         Ok(())
     }
+
+    fn stop_search(&mut self, win: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        self.search_scope = None;
+
+        self.search.update(cx, |state, cx| {
+            state.set_value("", win, cx);
+        });
+
+        self.search_results.clear();
+        self.searching = false;
+    }
+
+    fn search_global(&mut self, query: String, cx: &mut gpui::Context<Self>) {
+        self._search_task = None;
+        self.search_results.clear();
+        self.searching = !query.is_empty();
+
+        cx.notify();
+
+        if !self.searching {
+            return;
+        }
+
+        let root = self.current.clone();
+        let show_hidden = self.settings.show_hidden;
+        let task = cx
+            .background_executor()
+            .spawn(async move { nav::search_dir(&root, &query, show_hidden) });
+
+        self._search_task = Some(cx.spawn(async move |this, cx| {
+            let paths = task.await;
+
+            let _ = this.update(cx, |this, cx| {
+                this.search_results = paths
+                    .into_iter()
+                    .filter_map(|p| nav::Entry::from_path(p).ok())
+                    .collect();
+
+                this.searching = false;
+                cx.notify();
+            });
+        }))
+    }
 }
 
 impl gpui::Render for FM {
@@ -296,6 +371,8 @@ impl gpui::Render for FM {
         cx: &mut gpui::Context<Self>,
     ) -> impl IntoElement {
         let theme = Theme::global(cx);
+        let indices = self.visible_indices(cx);
+        let item_count = indices.len();
 
         div()
             .size_full()
@@ -332,8 +409,10 @@ impl gpui::Render for FM {
             .on_action(cx.listener(Self::on_toggle_folders_first))
             .on_action(cx.listener(Self::on_toggle_hidden_first))
             .on_action(cx.listener(Self::on_toggle_case_sensitive))
+            .on_action(cx.listener(Self::on_set_view))
             .on_action(cx.listener(Self::on_go))
             .on_action(cx.listener(Self::on_go_up))
+            .on_action(cx.listener(Self::on_toggle_search))
             .child(self.topbar(cx))
             .child(ui::h_separator())
             .child(
@@ -355,11 +434,11 @@ impl gpui::Render for FM {
                             .flex_col()
                             .child(self.navbar(cx))
                             .child(ui::h_separator())
-                            .child(self.files(cx)),
+                            .child(self.files(indices, cx)),
                     ),
             )
             .child(ui::h_separator())
-            .child(self.bottombar())
+            .child(self.bottombar(item_count))
     }
 }
 

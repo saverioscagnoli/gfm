@@ -36,6 +36,7 @@ use crate::assets::menu_icon;
 use crate::assets::radio_menu_icon;
 use crate::settings::SortingBy;
 use crate::settings::SortingOrder;
+use crate::settings::View;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Menu {
@@ -380,6 +381,17 @@ impl FM {
                             Box::new(ToggleCaseSensitive),
                         )
                     },
+                )
+                .separator()
+                .menu_with_icon(
+                    gpui::SharedString::new("List View"),
+                    radio_menu_icon(settings.view == View::List),
+                    Box::new(SetView(View::List)),
+                )
+                .menu_with_icon(
+                    gpui::SharedString::new("Compact View"),
+                    radio_menu_icon(settings.view == View::Compact),
+                    Box::new(SetView(View::Compact)),
                 ),
             Menu::Go => menu
                 .menu_with_icon(
@@ -396,6 +408,17 @@ impl FM {
                     gpui::SharedString::new("Forward"),
                     menu_icon("arrowright.svg"),
                     Box::new(GoForward),
+                )
+                .separator()
+                .menu_with_icon(
+                    gpui::SharedString::new("Search Current Folder"),
+                    menu_icon("search-local.svg"),
+                    Box::new(ToggleSearch(SearchScope::Local)),
+                )
+                .menu_with_icon(
+                    gpui::SharedString::new("Search all files"),
+                    menu_icon("search.svg"),
+                    Box::new(ToggleSearch(SearchScope::Global)),
                 )
                 .separator()
                 .when_some(dirs::home_dir(), |menu, path| {

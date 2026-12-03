@@ -1,6 +1,7 @@
 use gpui_kit::{self as gpui};
 
-use crate::actions;
+use crate::actions::SearchScope;
+use crate::actions::{self};
 
 pub const CONTEXT: &str = "file-manager";
 
@@ -24,5 +25,15 @@ pub fn init(cx: &mut gpui::App) {
         gpui::KeyBinding::new("f5", actions::Refresh, Some(CONTEXT)),
         gpui::KeyBinding::new("ctrl-r", actions::Refresh, Some(CONTEXT)),
         gpui::KeyBinding::new("ctrl-h", actions::ToggleHiddenFiles, Some(CONTEXT)),
+        gpui::KeyBinding::new(
+            "ctrl-f",
+            actions::ToggleSearch(SearchScope::Local),
+            Some(CONTEXT),
+        ),
+        gpui::KeyBinding::new(
+            "ctrl-shift-f",
+            actions::ToggleSearch(SearchScope::Global),
+            Some(CONTEXT),
+        ),
     ]);
 }

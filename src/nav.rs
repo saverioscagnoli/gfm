@@ -1,16 +1,47 @@
-use std::{
-    fs, io,
-    os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
-};
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use traccia::error;
-use udisks2::{
-    drive::{DriveProxy, RotationRate},
-    zbus::{self, message::Type},
-};
+use udisks2::drive::DriveProxy;
+use udisks2::drive::RotationRate;
+use udisks2::zbus::message::Type;
+use udisks2::zbus::{self};
 
 use crate::util;
+
+static FILE_ICONS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+    HashMap::from([
+        ("txt", "file-text.svg"),
+        ("log", "file-text.svg"),
+        ("iso", "cd.svg"),
+        ("json", "code.svg"),
+        ("js", "code.svg"),
+        ("java", "code.svg"),
+        ("zip", "archive.svg"),
+        ("rar", "archive.svg"),
+        ("tar", "archive.svg"),
+        ("cbz", "book-bookmark.svg"),
+        ("mobi", "book-bookmark.svg"),
+        ("epub", "book-bookmark.svg"),
+        ("awz", "book-bookmark.svg"),
+        ("pdf", "documents.svg"),
+        ("csv", "file-spreadsheet.svg"),
+        ("xlsx", "file-spreadsheet.svg"),
+        ("jpg", "image.svg"),
+        ("jpeg", "image.svg"),
+        ("png", "image.svg"),
+        ("webp", "image.svg"),
+        ("avif", "image.svg"),
+        ("jfif", "image.svg"),
+        ("gif", "image-play.svg"),
+    ])
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub enum EntryKind {
@@ -26,13 +57,6 @@ impl EntryKind {
 
         Self::File
     }
-
-    pub fn icon(&self) -> &'static str {
-        match self {
-            Self::File => "file.svg",
-            Self::Directory => "folder.svg",
-        }
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -40,7 +64,9 @@ pub struct Entry {
     path: PathBuf,
     name: String,
     kind: EntryKind,
+    ext: Option<String>,
     size: u64,
+    exec: bool,
 }
 
 impl Entry {
@@ -48,12 +74,41 @@ impl Entry {
         let meta = e.metadata()?;
         let name = e.file_name().to_string_lossy().to_string();
         let kind = EntryKind::from_meta(&meta);
+        let ext = e
+            .path()
+            .extension()
+            .map(|ex| ex.to_string_lossy().to_string());
 
         Ok(Self {
             path: e.path(),
             name,
             kind,
+            ext,
             size: meta.size(),
+            exec: meta.is_file() && meta.permissions().mode() & 0o111 != 0,
+        })
+    }
+
+    pub fn from_path<P>(path: P) -> io::Result<Self>
+    where
+        P: AsRef<Path>,
+    {
+        let path = path.as_ref();
+        let meta = path.metadata()?;
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| String::from("?"));
+        let kind = EntryKind::from_meta(&meta);
+        let ext = path.extension().map(|ex| ex.to_string_lossy().to_string());
+
+        Ok(Self {
+            path: path.to_path_buf(),
+            name,
+            kind,
+            ext,
+            size: meta.size(),
+            exec: meta.is_file() && meta.permissions().mode() & 0o111 != 0,
         })
     }
 
@@ -65,6 +120,11 @@ impl Entry {
     #[inline]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    #[inline]
+    pub fn ext(&self) -> Option<&str> {
+        self.ext.as_deref()
     }
 
     #[inline]
@@ -82,6 +142,29 @@ impl Entry {
         self.path
             .file_name()
             .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
+    }
+
+    #[inline]
+    pub fn is_executable(&self) -> bool {
+        self.exec
+    }
+
+    pub fn icon(&self) -> &'static str {
+        if self.exec {
+            if self.is_dir() {
+                return "folder-cog.svg";
+            } else {
+                return "file-cog.svg";
+            }
+        }
+
+        match self.kind {
+            EntryKind::Directory => "folder.svg",
+            EntryKind::File => FILE_ICONS
+                .get(self.ext().unwrap_or(""))
+                .copied()
+                .unwrap_or("file.svg"),
+        }
     }
 }
 
@@ -403,4 +486,32 @@ pub async fn watch_devices(connection: &zbus::Connection) -> zbus::Result<zbus::
         .build()?;
 
     zbus::MessageStream::for_match_rule(rule, connection, None).await
+}
+
+pub fn search_dir<P>(root: P, query: &str, show_hidden: bool) -> Vec<PathBuf>
+where
+    P: AsRef<Path>,
+{
+    let root = root.as_ref();
+    let query = query.to_lowercase();
+
+    if query.is_empty() {
+        return Vec::new();
+    }
+
+    jwalk::WalkDir::new(root)
+        .skip_hidden(!show_hidden)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.depth > 0)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .to_lowercase()
+                .contains(&query)
+        })
+        .map(|entry| entry.path())
+        .collect()
 }

@@ -13,6 +13,7 @@ use gpui_kit::rgb;
 use traccia::error;
 
 use crate::FM;
+use crate::actions::SearchScope;
 use crate::assets::icon;
 use crate::nav;
 use crate::ui;
@@ -87,19 +88,37 @@ impl FM {
                         }),
                 )
             })
-            .child(icon(en.kind().icon()).size(px(32.)))
+            .child(icon(en.icon()).size(px(32.)))
             .child(en.name().to_owned())
     }
 
-    pub fn files(&self, cx: &mut gpui_kit::Context<Self>) -> impl gpui_kit::IntoElement {
-        let indices = self
-            .entries
+    fn visible_entries(&self) -> &[nav::Entry] {
+        match self.search_scope {
+            Some(SearchScope::Global) => &self.search_results,
+            _ => &self.entries,
+        }
+    }
+
+    pub(crate) fn visible_indices(&self, cx: &gpui_kit::Context<Self>) -> Vec<usize> {
+        let query = match self.search_scope {
+            Some(SearchScope::Local) => self.search.read(cx).value().to_lowercase(),
+            _ => String::new(),
+        };
+
+        self.visible_entries()
             .iter()
             .enumerate()
             .filter(|(_, entry)| self.settings.show_hidden || !entry.is_hidden())
+            .filter(|(_, entry)| query.is_empty() || entry.name().to_lowercase().contains(&query))
             .map(|(i, _)| i)
-            .collect::<Vec<_>>();
+            .collect()
+    }
 
+    pub fn files(
+        &self,
+        indices: Vec<usize>,
+        cx: &mut gpui_kit::Context<Self>,
+    ) -> impl gpui_kit::IntoElement {
         div()
             .relative()
             .flex()
@@ -112,7 +131,7 @@ impl FM {
                     indices.len(),
                     cx.processor(move |this, range: Range<usize>, _window, cx| {
                         range
-                            .map(|i| this.entry(cx, &this.entries[indices[i]]))
+                            .map(|i| this.entry(cx, &this.visible_entries()[indices[i]]))
                             .collect::<Vec<_>>()
                     }),
                 )

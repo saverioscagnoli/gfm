@@ -17,6 +17,14 @@ pub enum SortingOrder {
     Descending,
 }
 
+#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub enum View {
+    #[default]
+    List,
+    Compact,
+}
+
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub show_hidden: bool,
@@ -27,6 +35,7 @@ pub struct Settings {
     pub folders_first: bool,
     pub hidden_first: bool,
     pub case_sensitive: bool,
+    pub view: View,
 }
 
 impl Default for Settings {
@@ -35,11 +44,12 @@ impl Default for Settings {
             show_hidden: false,
             show_thumbnails: true,
             show_checkboxes: true,
-            sorting: SortingBy::Name,
-            sorting_order: SortingOrder::Ascending,
+            sorting: SortingBy::default(),
+            sorting_order: SortingOrder::default(),
             folders_first: true,
             hidden_first: true,
             case_sensitive: false,
+            view: View::default(),
         }
     }
 }

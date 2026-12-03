@@ -14,6 +14,7 @@ use traccia::error;
 
 use crate::FM;
 use crate::actions;
+use crate::actions::SearchScope;
 use crate::assets::icon;
 
 impl FM {
@@ -95,7 +96,14 @@ impl FM {
                     .tooltip_show_delay(Duration::ZERO)
                     .child(icon("refresh.svg").size(px(18.))),
             )
-            .child(Input::new(&self.address).flex_1())
+            .child(
+                Input::new(if self.search_scope.is_some() {
+                    &self.search
+                } else {
+                    &self.address
+                })
+                .flex_1(),
+            )
             .child(
                 div()
                     .id("local-search")
@@ -110,6 +118,12 @@ impl FM {
                     .active(|s| s.bg(rgb(0x363636)))
                     .tooltip(|window, cx| Tooltip::new("Search current folder").build(window, cx))
                     .tooltip_show_delay(Duration::ZERO)
+                    .on_click(cx.listener(|_, _, win, cx| {
+                        win.dispatch_action(
+                            Box::new(actions::ToggleSearch(SearchScope::Local)),
+                            cx,
+                        );
+                    }))
                     .child(icon("search-local.svg").size(px(18.))),
             )
             .child(
