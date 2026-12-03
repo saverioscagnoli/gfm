@@ -64,27 +64,29 @@ impl FM {
                     }
                 }),
             )
-            .child(
-                ui::checkbox(format!("e-checkbox-{}", en.path().display()), selected, cx)
-                    .on_change({
-                        let path = en.path().to_path_buf();
-                        let entity = cx.entity().downgrade();
+            .when(self.settings.show_checkboxes, |d| {
+                d.child(
+                    ui::checkbox(format!("e-checkbox-{}", en.path().display()), selected, cx)
+                        .on_change({
+                            let path = en.path().to_path_buf();
+                            let entity = cx.entity().downgrade();
 
-                        move |state, _, _, cx| {
-                            cx.stop_propagation();
+                            move |state, _, _, cx| {
+                                cx.stop_propagation();
 
-                            let _ = entity.update(cx, |this, cx| {
-                                if state == CheckboxState::Checked {
-                                    this.selected.insert(path.clone());
-                                } else {
-                                    this.selected.remove(&path);
-                                }
+                                let _ = entity.update(cx, |this, cx| {
+                                    if state == CheckboxState::Checked {
+                                        this.selected.insert(path.clone());
+                                    } else {
+                                        this.selected.remove(&path);
+                                    }
 
-                                cx.notify();
-                            });
-                        }
-                    }),
-            )
+                                    cx.notify();
+                                });
+                            }
+                        }),
+                )
+            })
             .child(icon(en.kind().icon()).size(px(32.)))
             .child(en.name().to_owned())
     }

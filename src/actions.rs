@@ -11,6 +11,8 @@ use traccia::info;
 use traccia::warn;
 
 use crate::FM;
+use crate::settings::SortingBy;
+use crate::settings::SortingOrder;
 
 gpui::actions!(
     fm,
@@ -34,13 +36,29 @@ gpui::actions!(
         UnselectAll,
         Refresh,
         ToggleHiddenFiles,
+        ToggleThumbnails,
+        ToggleCheckboxes,
+        ToggleFoldersFirst,
+        ToggleHiddenFirst,
+        ToggleCaseSensitive,
         GoUp,
         GoBack,
         GoForward,
     ]
 );
 
-#[derive(Action, Clone, PartialEq, Debug)]
+#[derive(Action)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[action(namespace = fm, no_json)]
+pub struct SetSortingBy(pub SortingBy);
+
+#[derive(Action)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[action(namespace = fm, no_json)]
+pub struct SetSortingOrder(pub SortingOrder);
+
+#[derive(Action)]
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
 #[action(namespace = fm, no_json)]
 pub struct Go(pub PathBuf);
 
@@ -128,6 +146,11 @@ impl FM {
     pub fn on_paste(&mut self, _: &Paste, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
 
     pub fn on_rename(&mut self, _: &Rename, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
+        if self.selected.len() != 1 {
+            warn!("cannot rename no items (or multiple (yet))");
+            return;
+        }
+
         info!("renaming");
     }
 
@@ -153,8 +176,17 @@ impl FM {
         &mut self,
         _: &InvertSelection,
         _w: &mut gpui::Window,
-        _cx: &mut gpui::Context<Self>,
+        cx: &mut gpui::Context<Self>,
     ) {
+        for e in &self.entries {
+            if self.selected.contains(e.path()) {
+                self.selected.remove(e.path());
+            } else {
+                self.selected.insert(e.path().to_path_buf());
+            }
+        }
+
+        cx.notify();
     }
 
     pub fn on_unselect_all(
@@ -163,6 +195,11 @@ impl FM {
         _w: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
+        if self.selected.len() == 0 {
+            warn!("cannot unselect when there is nothing selected");
+            return;
+        }
+
         let n = self.selected.len();
         self.selected.clear();
         cx.notify();
@@ -171,13 +208,23 @@ impl FM {
     }
 
     pub fn on_trash(&mut self, _: &Trash, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
+        if self.selected.len() == 0 {
+            warn!("there's nothing to move to trash");
+            return;
+        }
+
         match trash::delete_all(self.selected.iter()) {
             Ok(()) => self.selected.clear(),
             Err(e) => error!("{}", e),
         }
     }
 
-    pub fn on_delete(&mut self, _: &Delete, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
+    pub fn on_delete(&mut self, _: &Delete, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
+        if self.selected.len() == 0 {
+            warn!("there's nothing to delete");
+            return;
+        }
+    }
 
     pub fn on_refresh(
         &mut self,
@@ -201,6 +248,96 @@ impl FM {
         cx.notify();
 
         info!("set 'show hidden files' to {}", self.settings.show_hidden);
+    }
+
+    pub fn on_toggle_thumbnails(
+        &mut self,
+        _: &ToggleThumbnails,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.settings.show_thumbnails = !self.settings.show_thumbnails;
+        cx.notify();
+
+        info!("set 'show thumbnails' to {}", self.settings.show_thumbnails);
+    }
+
+    pub fn on_toggle_checkboxes(
+        &mut self,
+        _: &ToggleCheckboxes,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.settings.show_checkboxes = !self.settings.show_checkboxes;
+        cx.notify();
+
+        info!("set 'show checkboxes' to {}", self.settings.show_checkboxes);
+    }
+
+    pub fn on_set_sorting_by(
+        &mut self,
+        action: &SetSortingBy,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.settings.sorting = action.0;
+        cx.notify();
+
+        info!("set sorting to be {:?}", self.settings.sorting);
+    }
+
+    pub fn on_set_sorting_order(
+        &mut self,
+        action: &SetSortingOrder,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.settings.sorting_order = action.0;
+        cx.notify();
+
+        info!("set sorting order to be {:?}", self.settings.sorting_order);
+    }
+
+    pub fn on_toggle_folders_first(
+        &mut self,
+        _: &ToggleFoldersFirst,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.settings.folders_first = !self.settings.folders_first;
+        cx.notify();
+
+        info!(
+            "set 'show folders first' to {}",
+            self.settings.folders_first
+        );
+    }
+
+    pub fn on_toggle_hidden_first(
+        &mut self,
+        _: &ToggleHiddenFirst,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.settings.hidden_first = !self.settings.hidden_first;
+        cx.notify();
+
+        info!("set 'show hidden first' to {}", self.settings.hidden_first);
+    }
+
+    pub fn on_toggle_case_sensitive(
+        &mut self,
+        _: &ToggleCaseSensitive,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.settings.case_sensitive = !self.settings.case_sensitive;
+        cx.notify();
+
+        info!(
+            "set 'case sensitive display' to {}",
+            self.settings.case_sensitive
+        );
     }
 
     pub fn on_go(&mut self, action: &Go, win: &mut gpui::Window, cx: &mut gpui::Context<Self>) {

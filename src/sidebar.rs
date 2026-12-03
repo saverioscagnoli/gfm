@@ -1,15 +1,21 @@
 use std::path::Path;
 
-use gpui_kit::{
-    InteractiveElement, ParentElement, StatefulInteractiveElement, Styled,
-    component::{progress::Progress, scroll::ScrollableElement},
-    div,
-    prelude::FluentBuilder,
-    rgb,
-};
+use gpui_kit::InteractiveElement;
+use gpui_kit::ParentElement;
+use gpui_kit::StatefulInteractiveElement;
+use gpui_kit::Styled;
+use gpui_kit::component::progress::Progress;
+use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::div;
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::px;
+use gpui_kit::rgb;
 use traccia::error;
 
-use crate::{FM, assets::icon, nav, util};
+use crate::FM;
+use crate::assets::icon;
+use crate::nav;
+use crate::util;
 
 fn sidebar_item<P>(
     cx: &mut gpui_kit::Context<FM>,
@@ -22,6 +28,8 @@ where
     let path = path.as_ref().to_path_buf();
     let name = if Some(&path) == dirs::home_dir().as_ref() {
         String::from("Home")
+    } else if Some(&path) == dirs::data_dir().map(|p| p.join("Trash/files")).as_ref() {
+        String::from("Trash")
     } else {
         path.file_name()
             .map(|n| n.to_string_lossy().to_string())
@@ -32,11 +40,11 @@ where
 
     div()
         .id(id)
+        .h_10()
         .flex()
         .items_center()
         .gap_2()
         .px_4()
-        .py_2()
         .rounded_md()
         .cursor_pointer()
         .hover(|style| style.bg(rgb(0x252525)))
@@ -110,11 +118,11 @@ impl FM {
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .gap_2()
+            .gap_1()
             .p_4()
             .child("Places")
             .child(
-                div().flex().flex_col().gap_2().children(
+                div().flex().flex_col().gap_0p5().children(
                     self.places
                         .iter()
                         .map(|(path, icon)| sidebar_item(cx, path, icon)),
@@ -142,7 +150,7 @@ impl FM {
     }
 
     pub fn sidebar(&self, cx: &mut gpui_kit::Context<FM>) -> impl gpui_kit::IntoElement {
-        div().w_1_4().h_full().flex_shrink_0().min_h_0().child(
+        div().w(px(220.)).h_full().flex_shrink_0().min_h_0().child(
             div()
                 .id("sidebar-scroll")
                 .size_full()
