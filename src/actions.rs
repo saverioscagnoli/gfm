@@ -29,11 +29,14 @@ gpui::actions!(
         Trash,
         Delete,
         Rename,
+        SelectAll,
+        InvertSelection,
+        UnselectAll,
+        Refresh,
+        ToggleHiddenFiles,
         GoUp,
         GoBack,
         GoForward,
-        SelectAll,
-        ToggleHiddenFiles,
     ]
 );
 
@@ -118,36 +121,14 @@ impl FM {
         info!("closing all windows")
     }
 
-    pub fn on_copy(&mut self, _: &Copy, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
-
     pub fn on_cut(&mut self, _: &Cut, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
+
+    pub fn on_copy(&mut self, _: &Copy, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
 
     pub fn on_paste(&mut self, _: &Paste, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
 
-    pub fn on_trash(&mut self, _: &Trash, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
-        match trash::delete_all(self.selected.iter()) {
-            Ok(()) => self.selected.clear(),
-            Err(e) => error!("{}", e),
-        }
-    }
-
-    pub fn on_go_up(&mut self, _: &GoUp, win: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        let current = self.current.clone();
-        if let Some(parent) = current.parent() {
-            if let Err(e) = self.navigate(&parent, win, cx) {
-                error!("{}", e);
-            }
-        } else {
-            warn!("there is no parent folder");
-        }
-    }
-
-    pub fn on_go(&mut self, action: &Go, win: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        let path = &action.0;
-
-        if let Err(e) = self.navigate(path, win, cx) {
-            error!("{}", e)
-        }
+    pub fn on_rename(&mut self, _: &Rename, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
+        info!("renaming");
     }
 
     pub fn on_select_all(
@@ -168,6 +149,48 @@ impl FM {
         info!("selecting all elements");
     }
 
+    pub fn on_invert_selection(
+        &mut self,
+        _: &InvertSelection,
+        _w: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) {
+    }
+
+    pub fn on_unselect_all(
+        &mut self,
+        _: &UnselectAll,
+        _w: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        let n = self.selected.len();
+        self.selected.clear();
+        cx.notify();
+
+        info!("unselected {} entries", n);
+    }
+
+    pub fn on_trash(&mut self, _: &Trash, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
+        match trash::delete_all(self.selected.iter()) {
+            Ok(()) => self.selected.clear(),
+            Err(e) => error!("{}", e),
+        }
+    }
+
+    pub fn on_delete(&mut self, _: &Delete, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
+
+    pub fn on_refresh(
+        &mut self,
+        _: &Refresh,
+        win: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        let current = self.current.clone();
+        if let Err(e) = self.navigate(&current, win, cx) {
+            error!("failed to refresh: {}", e);
+        }
+    }
+
     pub fn on_toggle_hidden_files(
         &mut self,
         _: &ToggleHiddenFiles,
@@ -178,5 +201,24 @@ impl FM {
         cx.notify();
 
         info!("set 'show hidden files' to {}", self.settings.show_hidden);
+    }
+
+    pub fn on_go(&mut self, action: &Go, win: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        let path = &action.0;
+
+        if let Err(e) = self.navigate(path, win, cx) {
+            error!("{}", e)
+        }
+    }
+
+    pub fn on_go_up(&mut self, _: &GoUp, win: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        let current = self.current.clone();
+        if let Some(parent) = current.parent() {
+            if let Err(e) = self.navigate(&parent, win, cx) {
+                error!("{}", e);
+            }
+        } else {
+            warn!("there is no parent folder");
+        }
     }
 }

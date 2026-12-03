@@ -1,4 +1,5 @@
 use gpui_kit as gpui;
+use gpui_kit::component::menu::PopupMenuItem;
 
 use gpui::ParentElement;
 use gpui::Styled;
@@ -82,17 +83,17 @@ impl FM {
                                     menu_icon("table.svg"),
                                     Box::new(CloseTab),
                                 )
-                                .menu_element_with_icon(
-                                    menu_icon("window-x.svg").text_color(rgb(0xf87171)),
-                                    Box::new(CloseWindow),
-                                    |_, _| div().text_color(rgb(0xf87171)).child("Close Window"),
+                                .item(
+                                    PopupMenuItem::new("Close Window")
+                                        .icon(menu_icon("window-x.svg"))
+                                        .action(Box::new(CloseWindow))
+                                        .danger(),
                                 )
-                                .menu_element_with_icon(
-                                    menu_icon("door-open.svg").text_color(rgb(0xf87171)),
-                                    Box::new(CloseAllWindows),
-                                    |_, _| {
-                                        div().text_color(rgb(0xf87171)).child("Close All Windows")
-                                    },
+                                .item(
+                                    PopupMenuItem::new("Close All Windows")
+                                        .icon(menu_icon("door-open.svg"))
+                                        .action(Box::new(CloseAllWindows))
+                                        .danger(),
                                 )
                         }
                     }),
@@ -124,21 +125,38 @@ impl FM {
                                     menu_icon("paste.svg"),
                                     Box::new(Paste),
                                 )
-                                .separator()
                                 .menu_with_icon(
                                     gpui::SharedString::new("Rename"),
                                     menu_icon("pencil.svg"),
                                     Box::new(Rename),
                                 )
+                                .separator()
+                                .menu_with_icon(
+                                    gpui::SharedString::new("Select All Entries"),
+                                    menu_icon("wand.svg"),
+                                    Box::new(SelectAll),
+                                )
+                                .menu_with_icon(
+                                    gpui::SharedString::new("Invert Selection"),
+                                    menu_icon("squares-exclude.svg"),
+                                    Box::new(InvertSelection),
+                                )
+                                .menu_with_icon(
+                                    gpui::SharedString::new("Unselect All"),
+                                    menu_icon("square-dashed-x.svg"),
+                                    Box::new(UnselectAll),
+                                )
+                                .separator()
                                 .menu_with_icon(
                                     gpui::SharedString::new("Move to Trash"),
                                     menu_icon("trash.svg"),
                                     Box::new(Trash),
                                 )
-                                .menu_element_with_icon(
-                                    menu_icon("trash.svg").text_color(rgb(0xf87171)),
-                                    Box::new(Delete),
-                                    |_, _| div().child("Delete").text_color(rgb(0xf87171)),
+                                .item(
+                                    PopupMenuItem::new("Delete")
+                                        .icon(menu_icon("x.svg"))
+                                        .action(Box::new(Delete))
+                                        .danger(),
                                 )
                         }
                     }),
@@ -159,7 +177,7 @@ impl FM {
                                 .menu_with_icon(
                                     gpui::SharedString::new("Refresh"),
                                     menu_icon("refresh.svg"),
-                                    Box::new(Go(current.clone())),
+                                    Box::new(Refresh),
                                 )
                                 .separator()
                                 .menu_element_with_check(

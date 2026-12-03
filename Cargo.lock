@@ -1700,6 +1700,7 @@ dependencies = [
  "futures-util",
  "gpui-kit",
  "nix",
+ "notify",
  "rust-embed",
  "traccia",
  "trash",
