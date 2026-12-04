@@ -1,4 +1,6 @@
+use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -6,6 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::LazyLock;
+use std::time::SystemTime;
 
 use traccia::error;
 use udisks2::drive::DriveProxy;
@@ -13,6 +16,9 @@ use udisks2::drive::RotationRate;
 use udisks2::zbus::message::Type;
 use udisks2::zbus::{self};
 
+use crate::settings::Settings;
+use crate::settings::SortingBy;
+use crate::settings::SortingOrder;
 use crate::util;
 
 static FILE_ICONS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
@@ -23,6 +29,7 @@ static FILE_ICONS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         ("json", "code.svg"),
         ("js", "code.svg"),
         ("java", "code.svg"),
+        ("py", "code.svg"),
         ("zip", "archive.svg"),
         ("rar", "archive.svg"),
         ("tar", "archive.svg"),
@@ -49,6 +56,15 @@ pub enum EntryKind {
     Directory,
 }
 
+impl fmt::Display for EntryKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::File => write!(f, "File"),
+            Self::Directory => write!(f, "Folder",),
+        }
+    }
+}
+
 impl EntryKind {
     pub fn from_meta(meta: &fs::Metadata) -> Self {
         if meta.is_dir() {
@@ -66,7 +82,29 @@ pub struct Entry {
     kind: EntryKind,
     ext: Option<String>,
     size: u64,
+    modified: SystemTime,
+    created: Option<SystemTime>,
     exec: bool,
+}
+
+impl PartialEq for Entry {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+    }
+}
+
+impl Eq for Entry {}
+
+impl PartialOrd for Entry {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Entry {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.path.cmp(&other.path)
+    }
 }
 
 impl Entry {
@@ -85,6 +123,8 @@ impl Entry {
             kind,
             ext,
             size: meta.size(),
+            modified: meta.modified()?,
+            created: meta.created().ok(),
             exec: meta.is_file() && meta.permissions().mode() & 0o111 != 0,
         })
     }
@@ -108,6 +148,8 @@ impl Entry {
             kind,
             ext,
             size: meta.size(),
+            modified: meta.modified()?,
+            created: meta.created().ok(),
             exec: meta.is_file() && meta.permissions().mode() & 0o111 != 0,
         })
     }
@@ -133,6 +175,26 @@ impl Entry {
     }
 
     #[inline]
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    #[inline]
+    pub fn is_executable(&self) -> bool {
+        self.exec
+    }
+
+    #[inline]
+    pub fn modified(&self) -> SystemTime {
+        self.modified
+    }
+
+    #[inline]
+    pub fn created(&self) -> Option<SystemTime> {
+        self.created
+    }
+
+    #[inline]
     pub fn is_dir(&self) -> bool {
         self.kind == EntryKind::Directory
     }
@@ -144,39 +206,71 @@ impl Entry {
             .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
     }
 
-    #[inline]
-    pub fn is_executable(&self) -> bool {
-        self.exec
-    }
-
     pub fn icon(&self) -> &'static str {
-        if self.exec {
-            if self.is_dir() {
-                return "folder-cog.svg";
-            } else {
-                return "file-cog.svg";
-            }
-        }
-
         match self.kind {
             EntryKind::Directory => "folder.svg",
-            EntryKind::File => FILE_ICONS
-                .get(self.ext().unwrap_or(""))
-                .copied()
-                .unwrap_or("file.svg"),
+            EntryKind::File => {
+                FILE_ICONS
+                    .get(self.ext().unwrap_or(""))
+                    .copied()
+                    .unwrap_or(if self.exec {
+                        "file-cog.svg"
+                    } else {
+                        "file.svg"
+                    })
+            }
         }
     }
 }
 
-pub fn list_dir<P: AsRef<Path>>(path: P) -> io::Result<Vec<Entry>> {
+pub fn list_dir<P: AsRef<Path>>(path: P, settings: &Settings) -> io::Result<Vec<Entry>> {
     let mut entries = fs::read_dir(&path)?
         .map(|e| e.map(|e| Entry::from_fs(e))?)
         .collect::<io::Result<Vec<_>>>()?;
 
+    let cmp_str = |a: &str, b: &str| {
+        if settings.case_sensitive {
+            a.cmp(b)
+        } else {
+            a.to_lowercase().cmp(&b.to_lowercase())
+        }
+    };
+
     entries.sort_by(|a, b| {
-        (!a.is_dir())
-            .cmp(&!b.is_dir())
-            .then_with(|| a.name().cmp(b.name()))
+        // Folders first
+        let folders = if settings.folders_first {
+            b.is_dir().cmp(&a.is_dir())
+        } else {
+            Ordering::Equal
+        };
+
+        // Hidden entries first
+        let hidden = if settings.hidden_first {
+            b.is_hidden().cmp(&a.is_hidden())
+        } else {
+            Ordering::Equal
+        };
+
+        folders.then(hidden).then_with(|| {
+            let cmp = match settings.sorting {
+                SortingBy::Name => cmp_str(a.name(), b.name()),
+                SortingBy::Size => a.size().cmp(&b.size()),
+                SortingBy::Type => match (a.ext(), b.ext()) {
+                    (Some(a), Some(b)) => cmp_str(a, b),
+                    (None, Some(_)) => Ordering::Less,
+                    (Some(_), None) => Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                },
+                SortingBy::ModificationDate => a.modified().cmp(&b.modified()),
+                SortingBy::CreationDate => a.created().cmp(&b.created()),
+            }
+            .then_with(|| cmp_str(a.name(), b.name()));
+
+            match settings.sorting_order {
+                SortingOrder::Ascending => cmp,
+                SortingOrder::Descending => cmp.reverse(),
+            }
+        })
     });
 
     Ok(entries)
@@ -514,4 +608,12 @@ where
         })
         .map(|entry| entry.path())
         .collect()
+}
+
+pub fn list_templates() -> io::Result<Vec<Entry>> {
+    let Some(templates) = dirs::template_dir() else {
+        return Ok(Vec::new());
+    };
+
+    list_dir(&templates, &Settings::permissive())
 }

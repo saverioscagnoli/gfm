@@ -140,6 +140,12 @@ impl FM {
                     .active(|s| s.bg(rgb(0x363636)))
                     .tooltip(|window, cx| Tooltip::new("Search all files").build(window, cx))
                     .tooltip_show_delay(Duration::ZERO)
+                    .on_click(cx.listener(|_, _, win, cx| {
+                        win.dispatch_action(
+                            Box::new(actions::ToggleSearch(SearchScope::Global)),
+                            cx,
+                        );
+                    }))
                     .child(icon("search.svg").size(px(18.))),
             )
     }

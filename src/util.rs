@@ -1,4 +1,22 @@
-use std::{collections::HashMap, ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::fs;
+use std::io::Read;
+use std::io::{self};
+use std::os::unix;
+use std::os::unix::ffi::OsStringExt;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::SystemTime;
+use time::OffsetDateTime;
+use time::UtcOffset;
+use time::macros::format_description;
+use url::Url;
+use wl_clipboard_rs::paste::ClipboardType;
+use wl_clipboard_rs::paste::MimeType;
+use wl_clipboard_rs::paste::Seat;
+use wl_clipboard_rs::paste::get_contents;
+use wl_clipboard_rs::paste::get_mime_types;
 
 use crate::nav;
 
@@ -62,4 +80,65 @@ pub fn aggregate_drive_usage(devices: &mut [nav::Device]) {
             .filter(|usage| usage.total > 0)
             .copied();
     }
+}
+
+pub fn format_time(time: SystemTime) -> String {
+    let datetime = OffsetDateTime::from(time);
+    let offset = UtcOffset::local_offset_at(datetime).unwrap_or(UtcOffset::UTC);
+
+    datetime
+        .to_offset(offset)
+        .format(format_description!("[day]/[month]/[year] [hour]:[minute]"))
+        .unwrap_or_default()
+}
+
+pub fn clipboard_has_paths() -> bool {
+    get_mime_types(ClipboardType::Regular, Seat::Unspecified)
+        .map(|types| {
+            types.contains("x-special/gnome-copied-files") || types.contains("text/uri-list")
+        })
+        .unwrap_or(false)
+}
+
+pub fn clipboard_get_paths() -> io::Result<Vec<PathBuf>> {
+    let (mut pipe, _) = get_contents(
+        ClipboardType::Regular,
+        Seat::Unspecified,
+        MimeType::Specific("x-special/gnome-copied-files"),
+    )
+    .map_err(io::Error::other)?;
+
+    let mut contents = String::new();
+    pipe.read_to_string(&mut contents)?;
+
+    Ok(contents
+        .lines()
+        .skip(1)
+        .filter_map(|line| Url::parse(line).ok())
+        .filter_map(|url| url.to_file_path().ok())
+        .collect())
+}
+
+pub fn copy(src: &Path, dst: &Path) -> io::Result<()> {
+    let meta = fs::symlink_metadata(src)?;
+
+    if meta.is_symlink() {
+        unix::fs::symlink(fs::read_link(src)?, dst)?;
+    } else if meta.is_dir() {
+        fs::create_dir(dst)?;
+
+        for entry in fs::read_dir(src)? {
+            let entry = entry?;
+
+            copy(&entry.path(), &dst.join(entry.file_name()))?;
+        }
+
+        fs::set_permissions(dst, meta.permissions())?;
+    } else if meta.is_file() {
+        fs::copy(src, dst)?;
+    } else {
+        return Err(io::Error::other("Unsupported file type"));
+    }
+
+    Ok(())
 }

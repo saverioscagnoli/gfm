@@ -53,3 +53,19 @@ impl Default for Settings {
         }
     }
 }
+
+impl Settings {
+    pub fn permissive() -> Self {
+        Self {
+            show_hidden: true,
+            show_thumbnails: false,
+            show_checkboxes: true,
+            sorting: SortingBy::default(),
+            sorting_order: SortingOrder::default(),
+            folders_first: true,
+            hidden_first: true,
+            case_sensitive: false,
+            view: View::default(),
+        }
+    }
+}

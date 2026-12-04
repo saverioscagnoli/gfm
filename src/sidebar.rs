@@ -150,7 +150,7 @@ impl FM {
     }
 
     pub fn sidebar(&self, cx: &mut gpui_kit::Context<FM>) -> impl gpui_kit::IntoElement {
-        div().w(px(220.)).h_full().flex_shrink_0().min_h_0().child(
+        div().w(px(240.)).h_full().flex_shrink_0().min_h_0().child(
             div()
                 .id("sidebar-scroll")
                 .size_full()

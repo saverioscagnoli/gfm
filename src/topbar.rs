@@ -34,9 +34,11 @@ use crate::actions::*;
 use crate::assets::check_menu_icon;
 use crate::assets::menu_icon;
 use crate::assets::radio_menu_icon;
+use crate::nav;
 use crate::settings::SortingBy;
 use crate::settings::SortingOrder;
 use crate::settings::View;
+use crate::util;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Menu {
@@ -213,11 +215,22 @@ impl FM {
                     win,
                     cx,
                     |menu, _, _| {
-                        menu.menu_with_icon(
-                            gpui::SharedString::new("Empty File"),
+                        let menu = menu.menu_with_icon(
+                            "Empty File",
                             menu_icon("file.svg"),
-                            Box::new(NewEmptyFile),
-                        )
+                            Box::new(actions::NewEmptyFile),
+                        );
+
+                        nav::list_templates()
+                            .unwrap_or_else(|_| Vec::new())
+                            .iter()
+                            .fold(menu, |menu, template| {
+                                menu.menu_with_icon(
+                                    template.name(),
+                                    menu_icon(template.icon()),
+                                    Box::new(actions::NewFromTemplate(template.clone())),
+                                )
+                            })
                     },
                 )
                 .separator()
@@ -257,10 +270,11 @@ impl FM {
                     Box::new(Copy),
                     self.selected.len() == 0,
                 )
-                .menu_with_icon(
+                .menu_with_icon_and_disabled(
                     gpui::SharedString::new("Paste"),
                     menu_icon("paste.svg"),
                     Box::new(Paste),
+                    !util::clipboard_has_paths(),
                 )
                 .menu_with_icon_and_disabled(
                     gpui::SharedString::new("Rename"),

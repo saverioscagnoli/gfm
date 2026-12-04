@@ -1,7 +1,9 @@
 mod actions;
 mod assets;
 mod bottombar;
+mod drag;
 mod files;
+mod headers;
 mod hotkeys;
 mod nav;
 mod navbar;
@@ -120,7 +122,12 @@ impl FM {
         })
         .detach();
 
-        cx.subscribe_in(&this.search, window, |this, input, ev, _, cx| {
+        cx.subscribe_in(&this.search, window, |this, input, ev, win, cx| {
+            if matches!(ev, InputEvent::PressEnter { .. }) && this.searching {
+                this.stop_search(win, cx);
+                return;
+            }
+
             if !matches!(ev, InputEvent::Change) {
                 return;
             }
@@ -159,7 +166,7 @@ impl FM {
     {
         let should_watch = self.current.as_path() != path.as_ref() || self.watcher.is_none();
 
-        self.entries = nav::list_dir(&path)?;
+        self.entries = nav::list_dir(&path, &self.settings)?;
         self.current = path.as_ref().to_path_buf();
         self.selected.clear();
         self.stop_search(win, cx);
@@ -387,6 +394,8 @@ impl gpui::Render for FM {
             .on_action(cx.listener(Self::on_new_window))
             .on_action(cx.listener(Self::on_new_folder))
             .on_action(cx.listener(Self::on_new_empty_file))
+            .on_action(cx.listener(Self::on_new_from_template))
+            .on_action(cx.listener(Self::on_open))
             .on_action(cx.listener(Self::on_open_terminal))
             .on_action(cx.listener(Self::on_close_tab))
             .on_action(cx.listener(Self::on_close_window))
@@ -434,6 +443,8 @@ impl gpui::Render for FM {
                             .flex_col()
                             .child(self.navbar(cx))
                             .child(ui::h_separator())
+                            .child(self.headers())
+                            .child(ui::h_separator())
                             .child(self.files(indices, cx)),
                     ),
             )
@@ -443,23 +454,29 @@ impl gpui::Render for FM {
 }
 
 fn main() {
-    _ = traccia::init(traccia::Config::default().with_min_level(traccia::debug_or_info!()));
+    _ = traccia::init(
+        traccia::Config::default()
+            .with_min_level(traccia::debug_or_info!())
+            .with_module_filter("zbus", traccia::LevelFilter::Warn)
+            .with_module_filter("tracing", traccia::LevelFilter::Warn),
+    );
 
     gpui::application()
         .with_assets(Assets)
         .run(|cx: &mut gpui::App| {
-            gpui::component::init(cx);
+            gpui::init(cx);
             hotkeys::init(cx);
 
             cx.set_text_rendering_mode(gpui::TextRenderingMode::Subpixel);
 
             let bounds = gpui::Bounds::centered(None, gpui::size(px(1280.), px(720.)), cx);
 
-            cx.open_window(
+            gpui::open_window(
                 gpui::WindowOptions {
                     window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
+                cx,
                 |window, cx| {
                     theme::apply(window.appearance().into(), cx);
                     cx.new(|cx| FM::new(window, cx).unwrap())

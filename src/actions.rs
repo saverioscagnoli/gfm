@@ -2,8 +2,14 @@ use gpui_kit as gpui;
 use gpui_kit::AppContext;
 use gpui_kit::Focusable;
 use gpui_kit::base::Root;
+use traccia::Style;
+use url::Url;
+use wl_clipboard_rs::copy::MimeType;
+use wl_clipboard_rs::copy::Options;
+use wl_clipboard_rs::copy::Source;
 
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 
 use gpui::Action;
@@ -12,9 +18,11 @@ use traccia::info;
 use traccia::warn;
 
 use crate::FM;
+use crate::nav;
 use crate::settings::SortingBy;
 use crate::settings::SortingOrder;
 use crate::settings::View;
+use crate::util;
 
 gpui::actions!(
     fm,
@@ -48,6 +56,16 @@ gpui::actions!(
         GoForward,
     ]
 );
+
+#[derive(Action)]
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[action(namespace=fm, no_json)]
+pub struct NewFromTemplate(pub nav::Entry);
+
+#[derive(Action)]
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[action(namespace=fm, no_json)]
+pub struct Open(pub PathBuf);
 
 #[derive(Action)]
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
@@ -119,6 +137,29 @@ impl FM {
         info!("created new file")
     }
 
+    pub fn on_new_from_template(
+        &mut self,
+        action: &NewFromTemplate,
+        _w: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) {
+        let name = action.0.name();
+        let dest = self.current.join(name);
+
+        if let Err(e) = fs::copy(action.0.path(), dest) {
+            error!("failed to create new file from template: {}", e);
+        }
+    }
+
+    pub fn on_open(&mut self, action: &Open, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
+        if let Err(e) = open::that_detached(&action.0) {
+            error!("{}", e);
+            return;
+        }
+
+        info!("opening {}", action.0.display());
+    }
+
     pub fn on_open_terminal(
         &mut self,
         _: &OpenTerminal,
@@ -159,9 +200,66 @@ impl FM {
 
     pub fn on_cut(&mut self, _: &Cut, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
 
-    pub fn on_copy(&mut self, _: &Copy, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
+    pub fn on_copy(&mut self, _: &Copy, _w: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        if self.selected.is_empty() {
+            return;
+        }
 
-    pub fn on_paste(&mut self, _: &Paste, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {}
+        let mut payload = String::from("copy");
+
+        for path in &self.selected {
+            let Ok(uri) = Url::from_file_path(path) else {
+                error!("Invalid path: {}", path.display());
+                return;
+            };
+
+            payload.push('\n');
+            payload.push_str(uri.as_str());
+        }
+
+        match Options::new().copy(
+            Source::Bytes(payload.into_bytes().into()),
+            MimeType::Specific("x-special/gnome-copied-files".into()),
+        ) {
+            Ok(_) => info!("copied {} files to clipboard", self.selected.len()),
+            Err(e) => error!("Clipboard error: {e}"),
+        }
+    }
+
+    pub fn on_paste(&mut self, _: &Paste, _w: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        let current = self.current.clone();
+
+        cx.background_executor()
+            .spawn(async move {
+                let paths = match util::clipboard_get_paths() {
+                    Ok(p) => p,
+                    Err(e) => {
+                        error!("failed to paste: {}", e);
+                        return;
+                    }
+                };
+
+                let mut n = 0;
+
+                for path in paths {
+                    let Some(name) = path.file_name() else {
+                        continue;
+                    };
+
+                    let destination = current.join(name);
+
+                    if let Err(e) = util::copy(&path, &destination) {
+                        error!("failed to paste {}: {}", path.display(), e);
+                        continue;
+                    }
+
+                    n += 1;
+                }
+
+                info!("pasted {} entries into {}", n, current.display());
+            })
+            .detach();
+    }
 
     pub fn on_rename(&mut self, _: &Rename, _w: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
         if self.selected.len() != 1 {
@@ -295,11 +393,11 @@ impl FM {
     pub fn on_set_sorting_by(
         &mut self,
         action: &SetSortingBy,
-        _w: &mut gpui::Window,
+        win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
         self.settings.sorting = action.0;
-        cx.notify();
+        win.dispatch_action(Box::new(Refresh), cx);
 
         info!("set sorting to be {:?}", self.settings.sorting);
     }
@@ -307,11 +405,11 @@ impl FM {
     pub fn on_set_sorting_order(
         &mut self,
         action: &SetSortingOrder,
-        _w: &mut gpui::Window,
+        win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
         self.settings.sorting_order = action.0;
-        cx.notify();
+        win.dispatch_action(Box::new(Refresh), cx);
 
         info!("set sorting order to be {:?}", self.settings.sorting_order);
     }
@@ -319,11 +417,11 @@ impl FM {
     pub fn on_toggle_folders_first(
         &mut self,
         _: &ToggleFoldersFirst,
-        _w: &mut gpui::Window,
+        win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
         self.settings.folders_first = !self.settings.folders_first;
-        cx.notify();
+        win.dispatch_action(Box::new(Refresh), cx);
 
         info!(
             "set 'show folders first' to {}",
@@ -334,23 +432,22 @@ impl FM {
     pub fn on_toggle_hidden_first(
         &mut self,
         _: &ToggleHiddenFirst,
-        _w: &mut gpui::Window,
+        win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
         self.settings.hidden_first = !self.settings.hidden_first;
-        cx.notify();
-
+        win.dispatch_action(Box::new(Refresh), cx);
         info!("set 'show hidden first' to {}", self.settings.hidden_first);
     }
 
     pub fn on_toggle_case_sensitive(
         &mut self,
         _: &ToggleCaseSensitive,
-        _w: &mut gpui::Window,
+        win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
         self.settings.case_sensitive = !self.settings.case_sensitive;
-        cx.notify();
+        win.dispatch_action(Box::new(Refresh), cx);
 
         info!(
             "set 'case sensitive display' to {}",
