@@ -1,26 +1,6 @@
 [package]
-name = "fm"
+name = "gfm"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-async-channel = "2.5.0"
-dirs = "7.0.0"
-fast_image_resize = { version = "6.2.0", features = ["image"] }
-futures-util = "0.3.34"
-gpui-kit = "0.12.0"
-image = "0.25.10"
-jwalk = "0.9.0"
-nix = { version = "0.32.0", features = ["fs"] }
-notify = "9.0.0"
-open = "5.4.5"
-rust-embed = "8.14.0"
-time = { version = "0.3.55", features = ["formatting", "macros", "local-offset"] }
-traccia = "4.2.2"
-trash = "5.4.0"
-udisks2 = "0.4.0"
-url = "2.5.9"
-wl-clipboard-rs = "0.9.5"
-
-[profile.release]
-strip = "symbols"
