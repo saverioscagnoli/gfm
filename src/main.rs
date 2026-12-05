@@ -10,6 +10,7 @@ mod navbar;
 mod settings;
 mod sidebar;
 mod theme;
+mod thumbnail;
 mod topbar;
 mod ui;
 mod util;
@@ -23,11 +24,14 @@ use gpui::component::Theme;
 use gpui::div;
 use gpui::prelude::*;
 use gpui::px;
+use jwalk::rayon;
 use notify::Watcher;
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 use traccia::error;
 use traccia::info;
 use udisks2::zbus;
@@ -57,10 +61,14 @@ struct FM {
 
     watcher: Option<notify::RecommendedWatcher>,
 
+    // cache
+    thumbs: HashMap<PathBuf, Arc<gpui::Image>>,
+
     // Tasks
     _search_task: Option<gpui::Task<()>>,
     _devices_task: gpui::Task<()>,
     _watcher_task: Option<gpui::Task<()>>,
+    _thumb_task: Option<gpui::Task<()>>,
 }
 
 impl FM {
@@ -101,9 +109,11 @@ impl FM {
             devices: Vec::new(),
             active_menu: None,
             watcher: None,
+            thumbs: HashMap::new(),
             _search_task: None,
             _devices_task: Self::watch_devices(cx),
             _watcher_task: None,
+            _thumb_task: None,
         };
 
         this.navigate(&path, window, cx)?;
@@ -165,10 +175,15 @@ impl FM {
         P: AsRef<Path>,
     {
         let should_watch = self.current.as_path() != path.as_ref() || self.watcher.is_none();
+        let dir_changed = self.current.as_path() != path.as_ref();
 
         self.entries = nav::list_dir(&path, &self.settings)?;
         self.current = path.as_ref().to_path_buf();
         self.selected.clear();
+        if dir_changed {
+            self.thumbs.clear();
+        }
+        self.load_thumbnails(cx);
         self.stop_search(win, cx);
 
         self.address.update(cx, |state, cx| {
@@ -368,6 +383,52 @@ impl FM {
                 cx.notify();
             });
         }))
+    }
+
+    fn load_thumbnails(&mut self, cx: &mut gpui::Context<Self>) {
+        self._thumb_task = None;
+
+        let todo: Vec<PathBuf> = self
+            .entries
+            .iter()
+            .filter(|e| thumbnail::is_supported(e))
+            .map(|e| e.path().to_path_buf())
+            .filter(|p| !self.thumbs.contains_key(p))
+            .collect();
+
+        if todo.is_empty() {
+            return;
+        }
+
+        let (tx, rx) = async_channel::unbounded::<(PathBuf, Vec<u8>)>();
+
+        rayon::spawn(move || {
+            use rayon::prelude::*;
+            todo.par_iter()
+                .for_each_init(fast_image_resize::Resizer::new, |resizer, p| {
+                    if tx.is_closed() {
+                        return; // user navigated away
+                    }
+                    if let Ok(bytes) = thumbnail::generate(p, resizer) {
+                        let _ = tx.send_blocking((p.clone(), bytes));
+                    }
+                });
+        });
+
+        self._thumb_task = Some(cx.spawn(async move |this, cx| {
+            while let Ok((path, bytes)) = rx.recv().await {
+                let image = Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Jpeg, bytes));
+                if this
+                    .update(cx, |this, cx| {
+                        this.thumbs.insert(path, image);
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        }));
     }
 }
 

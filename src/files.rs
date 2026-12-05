@@ -2,6 +2,8 @@ use gpui_kit as gpui;
 use gpui_kit::AppContext;
 use gpui_kit::ExternalDragPayload;
 use gpui_kit::FileDragPaths;
+use gpui_kit::IntoElement;
+use gpui_kit::StyledImage;
 use gpui_kit::component::menu::PopupMenuItem;
 
 use std::ops::Range;
@@ -54,6 +56,8 @@ impl FM {
         } else {
             vec![(en.path().to_path_buf(), en.is_dir())]
         });
+
+        let thumb = self.thumbs.get(en.path()).cloned();
 
         div()
             .id(format!("e-{}", en.path().display()))
@@ -146,7 +150,22 @@ impl FM {
                             }),
                         )
                     })
-                    .child(div().flex_shrink_0().child(icon(en.icon()).size(px(32.))))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .size(px(32.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(match thumb {
+                                Some(image) => gpui::img(image)
+                                    .size(px(32.))
+                                    .object_fit(gpui::ObjectFit::Cover)
+                                    .rounded_sm()
+                                    .into_any_element(),
+                                None => icon(en.icon()).size(px(32.)).into_any_element(),
+                            }),
+                    )
                     .child(
                         div()
                             .min_w_0()
