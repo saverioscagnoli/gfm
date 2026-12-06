@@ -4,20 +4,62 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use gpui::AppContext;
-use traccia::error;
 
-pub fn list_dir<P>(path: P, cx: &mut gpui::App) -> gpui::Task<io::Result<Vec<PathBuf>>>
+pub enum EntryKind {
+    File,
+    Directory,
+}
+
+impl EntryKind {
+    fn from_meta(meta: &fs::Metadata) -> Self {
+        if meta.is_dir() {
+            return Self::Directory;
+        }
+
+        Self::File
+    }
+}
+
+pub struct Entry {
+    pub path: PathBuf,
+    pub name: String,
+    pub kind: EntryKind,
+    pub ext: Option<String>,
+}
+
+impl Entry {
+    pub fn from_fs_dir_enry(e: fs::DirEntry) -> io::Result<Self> {
+        let meta = e.metadata()?;
+        let path = e.path();
+        let name = e.file_name().to_string_lossy().to_string();
+        let kind = EntryKind::from_meta(&meta);
+        let ext = path.extension().map(|e| e.to_string_lossy().to_string());
+
+        Ok(Self {
+            path,
+            name,
+            kind,
+            ext,
+        })
+    }
+}
+
+pub fn list_dir<P>(path: P, cx: &mut gpui::App) -> gpui::Task<io::Result<Vec<Entry>>>
 where
     P: AsRef<Path>,
 {
     let path = path.as_ref().to_path_buf();
 
-    cx.background_spawn(async move { fs::read_dir(&path)?.map(|e| e.map(|e| e.path())).collect() })
+    cx.background_spawn(async move {
+        fs::read_dir(&path)?
+            .map(|entry| entry.and_then(Entry::from_fs_dir_enry))
+            .collect::<io::Result<Vec<Entry>>>()
+    })
 }
 
 pub struct Navigation {
     pub path: PathBuf,
-    pub entries: Vec<PathBuf>,
+    pub entries: Vec<Entry>,
     pub loading: bool,
 }
 
