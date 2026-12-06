@@ -4,6 +4,7 @@ use gpui::px;
 
 use crate::ui::Theme;
 
+#[derive(gpui::IntoElement)]
 pub struct Separator(gpui::Div);
 
 impl Separator {

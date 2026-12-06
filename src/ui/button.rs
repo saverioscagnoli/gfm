@@ -3,7 +3,6 @@ use gpui::ParentElement;
 use gpui::StatefulInteractiveElement;
 use gpui::Styled;
 use gpui::div;
-use gpui::px;
 
 use crate::ui::BUTTON_PADDING_X;
 use crate::ui::BUTTON_PADDING_Y;

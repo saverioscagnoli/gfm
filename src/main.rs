@@ -1,9 +1,24 @@
+mod actions;
+mod browser;
+mod nav;
+mod sidebar;
+mod statusbar;
+mod topbar;
 mod ui;
 
 use gpui::div;
 use gpui::prelude::*;
+use traccia::info;
 
-struct FM {}
+use crate::browser::Browser;
+use crate::sidebar::Sidebar;
+use crate::statusbar::Statusbar;
+use crate::topbar::Topbar;
+
+struct FM {
+    focus_handle: gpui::FocusHandle,
+    browser: gpui::Entity<Browser>,
+}
 
 impl Render for FM {
     fn render(
@@ -18,25 +33,46 @@ impl Render for FM {
             .bg(theme.background)
             .text_color(theme.foreground)
             .flex()
-            .items_center()
-            .justify_center()
+            .flex_col()
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(Self::on_set_theme))
+            .on_action(cx.listener(Self::on_toggle_theme))
+            .child(Topbar::new())
+            .child(ui::Separator::new())
             .child(
                 div()
+                    .w_full()
+                    .min_h_0()
                     .flex()
-                    .gap_2()
-                    .child(ui::Button::new("1").label("plain").plain())
-                    .child(ui::Button::new("2").label("Primary").primary())
-                    .child(ui::Button::new("3").label("Secondary").secondary())
-                    .child(ui::Button::new("4").label("Danger").danger()),
+                    .flex_1()
+                    .child(Sidebar::new())
+                    .child(ui::Separator::new().vertical())
+                    .child(gpui::Entity::clone(&self.browser)),
             )
+            .child(ui::Separator::new())
+            .child(Statusbar::new())
     }
 }
 
 fn main() {
+    _ = traccia::init(
+        traccia::Config::default()
+            .with_min_level(traccia::debug_or_info!())
+            .with_module_filter("zbus", traccia::LevelFilter::Warn)
+            .with_module_filter("tracing", traccia::LevelFilter::Warn),
+    );
+
     gpui_platform::application().run(|cx: &mut gpui::App| {
         ui::init(cx);
-        cx.open_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| FM {}))
-            .detach_and_log_err(cx);
+
+        cx.open_window(gpui::WindowOptions::default(), |_, cx| {
+            cx.new(|cx| FM {
+                focus_handle: cx.focus_handle(),
+                browser: cx.new(|cx| Browser::new(cx)),
+            })
+        })
+        .detach_and_log_err(cx);
         cx.activate(true);
+        info!("window activated");
     });
 }

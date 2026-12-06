@@ -1,4 +1,10 @@
 use gpui::px;
 
+pub const TOPBAR_HEIGHT: gpui::Pixels = px(32.); // h_8
+pub const SIDEBAR_WIDTH: gpui::Pixels = px(240.);
+pub const STATUSBAR_HEIGHT: gpui::Pixels = px(24.); // h_6
+
+pub const BROWSER_ENTRY_HEIGHT: gpui::Pixels = px(28.);
+
 pub const BUTTON_PADDING_X: gpui::Pixels = px(12.); // px_3
 pub const BUTTON_PADDING_Y: gpui::Pixels = px(6.); // py_1.5
