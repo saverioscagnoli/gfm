@@ -1,7 +1,11 @@
-use traccia::info;
-
 use crate::FM;
+use crate::settings::Settings;
 use crate::ui;
+
+#[derive(gpui::Action)]
+#[derive(Debug, Clone, PartialEq)]
+#[action(namespace = fm, no_json)]
+pub struct ToggleShowHidden;
 
 #[derive(gpui::Action)]
 #[derive(Debug, Clone, PartialEq)]
@@ -14,19 +18,30 @@ pub struct SetTheme(ui::Theme);
 pub struct ToggleTheme;
 
 impl FM {
-    pub fn on_set_theme(
+    pub fn on_toggle_show_hidden(
         &mut self,
-        action: &SetTheme,
+        _: &ToggleShowHidden,
         _win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
+        let settings = cx.global_mut::<Settings>();
+        settings.show_hidden = !settings.show_hidden
+    }
+
+    pub fn on_set_theme(
+        &mut self,
+        action: &SetTheme,
+        win: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
         action.0.apply(cx);
+        win.refresh();
     }
 
     pub fn on_toggle_theme(
         &mut self,
         _: &ToggleTheme,
-        _win: &mut gpui::Window,
+        win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
         let t = cx.global::<ui::Theme>();
@@ -36,5 +51,7 @@ impl FM {
         } else {
             ui::Theme::dark().apply(cx);
         }
+
+        win.refresh();
     }
 }

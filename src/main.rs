@@ -1,6 +1,9 @@
 mod actions;
+mod assets;
 mod browser;
+mod hotkeys;
 mod nav;
+mod settings;
 mod sidebar;
 mod statusbar;
 mod topbar;
@@ -10,6 +13,7 @@ use gpui::div;
 use gpui::prelude::*;
 use traccia::info;
 
+use crate::assets::Assets;
 use crate::browser::Browser;
 use crate::sidebar::Sidebar;
 use crate::statusbar::Statusbar;
@@ -35,6 +39,7 @@ impl Render for FM {
             .flex()
             .flex_col()
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(Self::on_toggle_show_hidden))
             .on_action(cx.listener(Self::on_set_theme))
             .on_action(cx.listener(Self::on_toggle_theme))
             .child(Topbar::new())
@@ -62,17 +67,26 @@ fn main() {
             .with_module_filter("tracing", traccia::LevelFilter::Warn),
     );
 
-    gpui_platform::application().run(|cx: &mut gpui::App| {
-        ui::init(cx);
+    gpui_platform::application()
+        .with_assets(Assets)
+        .run(|cx: &mut gpui::App| {
+            ui::init(cx);
+            info!("ui initialized");
 
-        cx.open_window(gpui::WindowOptions::default(), |_, cx| {
-            cx.new(|cx| FM {
-                focus_handle: cx.focus_handle(),
-                browser: cx.new(|cx| Browser::new(cx)),
+            info!("setings initialized");
+            settings::init(cx);
+
+            hotkeys::init(cx);
+            info!("hotkeys initialized");
+
+            cx.open_window(gpui::WindowOptions::default(), |_, cx| {
+                cx.new(|cx| FM {
+                    focus_handle: cx.focus_handle(),
+                    browser: cx.new(|cx| Browser::new(cx)),
+                })
             })
-        })
-        .detach_and_log_err(cx);
-        cx.activate(true);
-        info!("window activated");
-    });
+            .detach_and_log_err(cx);
+            cx.activate(true);
+            info!("window activated");
+        });
 }

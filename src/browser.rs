@@ -1,7 +1,5 @@
-use std::cell::RefCell;
 use std::ops::Range;
 use std::path::Path;
-use std::rc::Rc;
 
 use gpui::InteractiveElement;
 use gpui::ParentElement;
@@ -9,13 +7,16 @@ use gpui::StatefulInteractiveElement;
 use gpui::Styled;
 use gpui::div;
 use traccia::error;
+use traccia::info;
 
 use crate::nav;
+use crate::settings::Settings;
 use crate::ui;
 
 pub struct Browser {
     req_id: u64,
     state: nav::Navigation,
+    visible: Vec<usize>,
     scrollbar: ui::ScrollbarList,
 }
 
@@ -24,12 +25,21 @@ impl Browser {
         let mut this = Self {
             req_id: 0,
             state: nav::Navigation::default(),
+            visible: Vec::new(),
             scrollbar: ui::ScrollbarList::default(),
         };
 
         let path = this.state.path.clone();
 
         this.load(path, cx);
+
+        cx.observe_global::<Settings>(|this, cx| {
+            this.visible = this.visible_indices(cx);
+            cx.notify();
+        })
+        .detach();
+        info!("observing settings changes in browser");
+
         this
     }
 
@@ -44,6 +54,7 @@ impl Browser {
 
         self.state.path = path.to_path_buf();
         self.state.entries.clear();
+        self.visible.clear();
         self.state.loading = true;
         cx.notify();
 
@@ -59,7 +70,10 @@ impl Browser {
                 this.state.loading = false;
 
                 match res {
-                    Ok(e) => this.state.entries = e,
+                    Ok(e) => {
+                        this.state.entries = e;
+                        this.visible = this.visible_indices(cx);
+                    }
                     Err(e) => error!("failed to change navigation state: {}", e),
                 }
 
@@ -67,6 +81,27 @@ impl Browser {
             });
         })
         .detach();
+    }
+
+    fn visible_indices(&self, cx: &mut gpui::Context<Self>) -> Vec<usize> {
+        let settings = cx.global::<Settings>();
+        let entries = &self.state.entries;
+
+        let mut visible = (0..entries.len())
+            .filter(|&i| settings.show_hidden || !entries[i].is_hidden())
+            .collect::<Vec<usize>>();
+
+        visible.sort_unstable_by(|&a, &b| {
+            let a = &entries[a];
+            let b = &entries[b];
+
+            let a_is_dir = matches!(a.kind, nav::EntryKind::Directory);
+            let b_is_dir = matches!(b.kind, nav::EntryKind::Directory);
+
+            b_is_dir.cmp(&a_is_dir).then_with(|| a.name.cmp(&b.name))
+        });
+
+        visible
     }
 
     pub fn entry(
@@ -83,9 +118,11 @@ impl Browser {
             .h(ui::BROWSER_ENTRY_HEIGHT)
             .flex()
             .items_center()
+            .gap_4()
             .px_4()
             .hover(|s| s.bg(theme.secondary_hover))
             .on_click(cx.listener(move |this, _ev, _w, cx| this.load(&path, cx)))
+            .child(e.icon())
             .child(e.name.clone())
     }
 }
@@ -96,15 +133,18 @@ impl gpui::Render for Browser {
         _win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
-        let row_count = self.state.entries.len();
+        let row_count = self.visible.len();
 
         let list = gpui::uniform_list(
             "browser-entries",
             row_count,
             cx.processor(|this, range: Range<usize>, _win, cx| {
                 range
-                    .map(|i| Self::entry(i, &this.state.entries[i], cx))
-                    .collect::<Vec<_>>()
+                    .map(|row| {
+                        let i = this.visible[row];
+                        Self::entry(i, &this.state.entries[i], cx)
+                    })
+                    .collect()
             }),
         );
 

@@ -5,6 +5,9 @@ use std::path::PathBuf;
 
 use gpui::AppContext;
 
+use crate::assets::Icon;
+
+#[derive(Debug, Clone, Copy)]
 pub enum EntryKind {
     File,
     Directory,
@@ -20,6 +23,7 @@ impl EntryKind {
     }
 }
 
+#[derive(Debug, Clone)]
 pub struct Entry {
     pub path: PathBuf,
     pub name: String,
@@ -41,6 +45,17 @@ impl Entry {
             kind,
             ext,
         })
+    }
+
+    pub fn is_hidden(&self) -> bool {
+        self.name.starts_with('.')
+    }
+
+    pub fn icon(&self) -> Icon {
+        match self.kind {
+            EntryKind::File => Icon::new("file"),
+            EntryKind::Directory => Icon::new("folder"),
+        }
     }
 }
 

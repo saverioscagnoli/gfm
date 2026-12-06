@@ -12,3 +12,5 @@ pub const BUTTON_PADDING_Y: gpui::Pixels = px(6.); // py_1.5
 pub const SCROLLBAR_WIDTH: gpui::Pixels = px(12.);
 pub const SCROLL_THUMB_MIN_HEIGHT: gpui::Pixels = px(24.);
 pub const ZERO_PX: gpui::Pixels = px(0.);
+
+pub const DEFAULT_ICON_SIZE: gpui::Pixels = px(32.);
