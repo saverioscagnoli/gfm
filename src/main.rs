@@ -55,41 +55,6 @@ impl FM {
             _change_subscription: change_subscription,
         }
     }
-
-    pub fn add_browser(&mut self, win: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        let pane = Self::new_browser_pane(win, cx);
-
-        self.active_browser = gpui::Entity::clone(&pane.browser);
-        self.panes.push(pane);
-
-        let focus_handle = self.active_browser.read(cx).focus_handle().clone();
-        focus_handle.focus(win, cx);
-
-        cx.notify();
-    }
-
-    fn close_browser(
-        &mut self,
-        index: usize,
-        win: &mut gpui::Window,
-        cx: &mut gpui::Context<Self>,
-    ) {
-        if self.panes.len() <= 1 || index >= self.panes.len() {
-            return;
-        }
-
-        let closed = self.panes.remove(index);
-
-        if closed.browser == self.active_browser {
-            let next_index = index.min(self.panes.len() - 1);
-            self.active_browser = gpui::Entity::clone(&self.panes[next_index].browser);
-
-            let focus_handle = self.active_browser.read(cx).focus_handle().clone();
-            focus_handle.focus(win, cx);
-        }
-
-        cx.notify();
-    }
 }
 
 impl Render for FM {
@@ -108,6 +73,7 @@ impl Render for FM {
             .flex_col()
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::on_split_pane))
+            .on_action(cx.listener(Self::on_close_pane))
             .on_action(cx.listener(Self::on_toggle_show_hidden))
             .on_action(cx.listener(Self::on_set_theme))
             .on_action(cx.listener(Self::on_toggle_theme))
