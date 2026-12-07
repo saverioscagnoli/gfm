@@ -13,7 +13,9 @@ impl Topbar {
 }
 
 impl gpui::RenderOnce for Topbar {
-    fn render(self, _win: &mut gpui::Window, _cx: &mut gpui::App) -> impl gpui::IntoElement {
-        div().w_full().h(ui::TOPBAR_HEIGHT)
+    fn render(self, _win: &mut gpui::Window, cx: &mut gpui::App) -> impl gpui::IntoElement {
+        let theme = cx.global::<ui::Theme>();
+
+        div().w_full().h(ui::TOPBAR_HEIGHT).bg(theme.surface)
     }
 }

@@ -1,51 +1,72 @@
-use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::LazyLock;
 
 use gpui::AppContext;
 
 use crate::assets::Icon;
 
 static FILE_ICONS_BY_EXT: phf::Map<&'static str, &'static str> = phf::phf_map! {
-    "png" | "jpg" | "jpeg" | "jfif" | "jpe" | "webp" | "avif"
-    | "heic" | "heif" | "jxl" | "bmp" | "tif" | "tiff" | "ico"
-    | "tga" | "qoi" | "exr" | "hdr" | "pbm" | "pgm" | "ppm"
+    "png" | "jpg" | "jpeg" | "jfif" | "jpe" | "jp2" | "j2k" | "jpx"
+    | "webp" | "avif" | "heic" | "heif" | "jxl" | "bmp" | "dib"
+    | "tif" | "tiff" | "ico" | "icns" | "cur" | "tga" | "qoi" | "exr"
+    | "hdr" | "pbm" | "pgm" | "ppm" | "pnm" | "pam" | "xbm" | "xpm"
+    | "svg" | "svgz" | "eps" | "ai" | "psd" | "psb" | "xcf" | "kra" | "ora"
+    | "dng" | "cr2" | "cr3" | "crw" | "nef" | "nrw" | "arw" | "srf" | "sr2"
+    | "raf" | "orf" | "rw2" | "pef" | "srw" | "x3f" | "3fr" | "iiq"
     => "file-image",
 
-    "svg" | "svgz" => "file-image",
+    "gif" | "apng" | "mng" | "ani"
+    => "file-play",
 
-    "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "srf"
-    | "raf" | "orf" | "rw2" | "pef" | "srw"
-    => "file-image",
-
-    "gif" | "apng" => "file-play",
-
-    "mp4" | "m4v" | "mkv" | "webm" | "mov" | "qt" | "avi"
-    | "wmv" | "flv" | "f4v" | "mpg" | "mpeg" | "m2v" | "m1v"
-    | "ogv" | "3gp" | "3g2" | "mts" | "m2ts" | "vob" | "mxf"
-    | "asf" | "rm" | "rmvb" | "y4m"
+    "mp4" | "m4v" | "mkv" | "webm" | "mov" | "qt" | "avi" | "divx"
+    | "wmv" | "flv" | "f4v" | "mpg" | "mpeg" | "mpe" | "m2v" | "m1v"
+    | "ogv" | "3gp" | "3g2" | "mts" | "m2ts" | "m2t" | "vob" | "mxf"
+    | "asf" | "rm" | "rmvb" | "y4m" | "mjpeg" | "mjpg" | "dv"
+    | "h264" | "264" | "h265" | "265" | "hevc" | "ivf"
     => "file-video-camera",
 
-    "zip" | "7z" | "rar" | "tar" => "file-archive",
+    "zip" | "zipx" | "7z" | "rar" | "tar" | "cpio" | "pax" | "ar" | "xar"
+    | "cab" | "gz" | "bz" | "bz2" | "xz" | "zst" | "zstd" | "z" | "lz"
+    | "lz4" | "lzma" | "lzo" | "br" | "tgz" | "taz" | "tbz" | "tbz2"
+    | "tb2" | "txz" | "tlz" | "tzst" | "ace" | "arc" | "arj" | "lha"
+    | "lzh" | "zoo" | "sit" | "sitx" | "shar"
+    | "deb" | "udeb" | "rpm" | "apk" | "aab" | "ipa" | "whl" | "gem"
+    | "crate" | "nupkg" | "vsix" | "xpi" | "jar" | "war" | "ear"
+    => "file-archive",
 
-    "txt" | "text" | "log" | "nfo" | "asc" | "pdf" |
-    "md" | "markdown" | "mdown" | "mkd" | "rst"
-    | "adoc" | "asciidoc" | "org" | "docx" => "file-text",
+    "txt" | "text" | "log" | "nfo" | "asc" | "md" | "markdown" | "mdown"
+    | "mkd" | "mkdn" | "rst" | "adoc" | "asciidoc" | "org" | "rtf"
+    | "pdf" | "doc" | "docx" | "docm" | "dotx" | "odt" | "ott" | "fodt"
+    | "pages" | "epub" | "mobi" | "azw" | "azw3" | "fb2" | "djvu" | "djv"
+    | "tex" | "ltx" | "bib" | "srt" | "vtt" | "ssa" | "ass"
+    => "file-text",
 
-    "conf" | "cfg" | "cnf" | "ini" | "toml" | "properties"
-    | "prefs" | "config" | "env" | "editorconfig" => "file-cog",
+    "conf" | "cfg" | "cnf" | "ini" | "toml" | "yaml" | "yml" | "properties"
+    | "prefs" | "config" | "env" | "editorconfig" | "plist" | "desktop"
+    | "service" | "socket" | "timer" | "mount" | "automount" | "target"
+    | "network" | "netdev" | "link" | "rules" | "reg" | "inf"
+    => "file-cog",
 
-    "rs" | "go" | "c" | "h" | "cc" | "cpp" | "cxx" | "hh" | "hpp" | "hxx" | "json"
-    | "zig" | "swift" | "asm" | "s" | "js" | "mjs" | "cjs" | "jsx" | "ts" | "cts"
-    | "tsx" | "vue" | "svelte" | "astro" | "html" | "htm" | "css" | "scss" | "sass"
-    | "less" | "py" | "pyi" | "pyw" | "rb" | "php" | "lua" | "pl" | "pm" | "sh"
-    | "bash" | "zsh" | "fish" | "ps1" | "psm1" | "bat" | "cmd" | "java" | "kt"
-    | "kts" | "scala" | "groovy" | "clj" | "cljs" | "cljc" | "cs" | "fs" | "fsx"
-    | "vb" | "dart" | "ex" | "exs" | "erl" | "hrl" | "hs" | "ml" | "mli" | "r"
-    | "jl" | "sql" => "file-braces",
+    "rs" | "go" | "c" | "h" | "cc" | "cpp" | "cxx" | "hh" | "hpp" | "hxx"
+    | "inl" | "ipp" | "ixx" | "cppm" | "m" | "mm" | "cu" | "cuh"
+    | "zig" | "swift" | "asm" | "s" | "nasm" | "v" | "sv" | "vhd" | "vhdl"
+    | "js" | "mjs" | "cjs" | "jsx" | "ts" | "cts" | "tsx" | "vue" | "svelte"
+    | "astro" | "html" | "htm" | "xhtml" | "css" | "scss" | "sass" | "less"
+    | "json" | "jsonc" | "json5" | "jsonl" | "ndjson" | "xml" | "xsd"
+    | "xsl" | "xslt" | "graphql" | "gql" | "proto" | "sql"
+    | "py" | "pyi" | "pyw" | "pyx" | "pxd" | "rb" | "erb" | "php" | "phtml"
+    | "lua" | "luau" | "pl" | "pm" | "raku" | "sh" | "bash" | "zsh" | "fish"
+    | "ksh" | "csh" | "tcsh" | "ps1" | "psm1" | "bat" | "cmd"
+    | "java" | "kt" | "kts" | "scala" | "groovy" | "gradle" | "clj" | "cljs"
+    | "cljc" | "cs" | "csx" | "fs" | "fsi" | "fsx" | "vb" | "dart"
+    | "ex" | "exs" | "erl" | "hrl" | "hs" | "lhs" | "ml" | "mli" | "elm"
+    | "r" | "jl" | "lisp" | "el" | "scm" | "rkt" | "cl" | "nim" | "nix"
+    | "f" | "f90" | "f95" | "pas" | "adb" | "ads" | "sol" | "gd"
+    | "glsl" | "vert" | "frag" | "hlsl" | "wgsl" | "cmake" | "mk"
+    | "tf" | "hcl" | "awk" | "sed" | "diff" | "patch"
+    => "file-braces",
 };
 
 #[derive(Debug, Clone, Copy)]

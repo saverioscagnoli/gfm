@@ -79,6 +79,7 @@ impl Render for FM {
             .flex()
             .flex_col()
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(Self::on_select_all))
             .on_action(cx.listener(Self::on_split_pane))
             .on_action(cx.listener(Self::on_close_pane))
             .on_action(cx.listener(Self::on_toggle_show_hidden))
@@ -111,7 +112,7 @@ impl Render for FM {
                 ),
             )
             .child(ui::Separator::new())
-            .child(Statusbar::new(self.active_browser.read(cx).status_text()))
+            .child(Statusbar::new(gpui::Entity::clone(&self.active_browser)))
     }
 }
 

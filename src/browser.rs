@@ -1,11 +1,14 @@
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::Path;
+use std::path::PathBuf;
 
 use gpui::InteractiveElement;
 use gpui::ParentElement;
 use gpui::StatefulInteractiveElement;
 use gpui::Styled;
 use gpui::div;
+use gpui::prelude::FluentBuilder;
 use traccia::error;
 use traccia::info;
 
@@ -17,6 +20,8 @@ pub struct Browser {
     req_id: u64,
     state: nav::Navigation,
     visible: Vec<usize>,
+    selected: HashSet<PathBuf>,
+    selection_anchor: Option<PathBuf>,
     focus_handle: gpui::FocusHandle,
     scrollbar: ui::ScrollbarList,
 }
@@ -27,6 +32,8 @@ impl Browser {
             req_id: 0,
             state: nav::Navigation::default(),
             visible: Vec::new(),
+            selected: HashSet::new(),
+            selection_anchor: None,
             focus_handle: cx.focus_handle(),
             scrollbar: ui::ScrollbarList::default(),
         };
@@ -45,18 +52,70 @@ impl Browser {
         this
     }
 
-    pub fn focus_handle(&self) -> &gpui::FocusHandle {
-        &self.focus_handle
+    #[inline]
+    pub fn visible(&self) -> &[usize] {
+        &self.visible
     }
 
-    pub fn status_text(&self) -> String {
-        let path = self.state.path.display();
+    #[inline]
+    pub fn selected(&self) -> &HashSet<PathBuf> {
+        &self.selected
+    }
 
-        if self.state.loading {
-            format!("{} Loading...", path)
-        } else {
-            format!("{} items", self.visible.len())
+    pub fn select_entry(&mut self, i: usize, ctrl: bool, shift: bool) {
+        let path = &self.state.entries[i].path;
+
+        if shift {
+            let anchor_row = self.selection_anchor.as_ref().and_then(|a| {
+                self.visible
+                    .iter()
+                    .position(|&idx| &self.state.entries[idx].path == a)
+            });
+
+            let clicked_row = self.visible.iter().position(|&idx| idx == i);
+
+            if let (Some(a), Some(b)) = (anchor_row, clicked_row) {
+                if !ctrl {
+                    self.selected.clear();
+                }
+
+                for &idx in &self.visible[a.min(b)..=a.max(b)] {
+                    self.selected.insert(self.state.entries[idx].path.clone());
+                }
+
+                return;
+            }
         }
+
+        if ctrl {
+            if !self.selected.remove(path) {
+                self.selected.insert(path.clone());
+            }
+        } else {
+            self.selected.clear();
+            self.selected.insert(path.clone());
+        }
+
+        self.selection_anchor = Some(path.clone());
+    }
+
+    pub fn select_all(&mut self, cx: &mut gpui::Context<Self>) {
+        self.selected = self
+            .visible
+            .iter()
+            .map(|&i| self.state.entries[i].path.clone())
+            .collect();
+
+        self.selection_anchor = self
+            .visible
+            .first()
+            .map(|&i| self.state.entries[i].path.clone());
+
+        cx.notify();
+    }
+
+    pub fn focus_handle(&self) -> &gpui::FocusHandle {
+        &self.focus_handle
     }
 
     pub fn load<P>(&mut self, path: P, cx: &mut gpui::Context<Self>)
@@ -123,6 +182,7 @@ impl Browser {
     pub fn entry(
         i: usize,
         e: &nav::Entry,
+        selected: bool,
         cx: &mut gpui::Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let theme = cx.global::<ui::Theme>();
@@ -136,8 +196,23 @@ impl Browser {
             .items_center()
             .gap_4()
             .px_4()
-            .hover(|s| s.bg(theme.secondary_hover))
-            .on_click(cx.listener(move |this, _ev, _w, cx| this.load(&path, cx)))
+            .when_else(
+                selected,
+                |div| {
+                    div.bg(theme.selection_background)
+                        .text_color(theme.selection_foreground)
+                },
+                |div| div.hover(|s| s.bg(theme.surface_hover)),
+            )
+            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _w, cx| {
+                let mods = ev.modifiers();
+
+                match ev.click_count() {
+                    1 => this.select_entry(i, mods.control, mods.shift),
+                    2 => this.load(&path, cx),
+                    _ => {}
+                }
+            }))
             .child(e.icon())
             .child(e.name.clone())
     }
@@ -159,7 +234,9 @@ impl gpui::Render for Browser {
                 range
                     .map(|row| {
                         let i = this.visible[row];
-                        Self::entry(i, &this.state.entries[i], cx)
+                        let e = &this.state.entries[i];
+                        let selected = this.selected.contains(&e.path);
+                        Self::entry(i, e, selected, cx)
                     })
                     .collect()
             }),

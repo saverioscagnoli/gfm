@@ -8,6 +8,11 @@ use crate::ui;
 #[derive(gpui::Action)]
 #[derive(Debug, Clone, PartialEq)]
 #[action(namespace = fm, no_json)]
+pub struct SelectAll;
+
+#[derive(gpui::Action)]
+#[derive(Debug, Clone, PartialEq)]
+#[action(namespace = fm, no_json)]
 pub struct SplitPane;
 
 #[derive(gpui::Action)]
@@ -31,6 +36,17 @@ pub struct SetTheme(ui::Theme);
 pub struct ToggleTheme;
 
 impl FM {
+    pub fn on_select_all(
+        &mut self,
+        _: &SelectAll,
+        _win: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.active_browser.update(cx, |browser, cx| {
+            browser.select_all(cx);
+        });
+    }
+
     pub fn on_split_pane(
         &mut self,
         _: &SplitPane,
