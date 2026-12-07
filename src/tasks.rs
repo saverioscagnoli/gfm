@@ -1,0 +1,60 @@
+use futures_util::StreamExt;
+use traccia::error;
+
+use crate::FM;
+use crate::dev;
+
+impl FM {
+    pub fn watch_devices(cx: &gpui::Context<Self>) -> gpui::Task<()> {
+        cx.spawn(async move |this, cx| {
+            let connection = match udisks2::zbus::Connection::system().await {
+                Ok(conn) => conn,
+                Err(e) => {
+                    error!("failed to connect to the system bus {}", e);
+                    return;
+                }
+            };
+
+            let mut signals = match dev::watch_devices(&connection).await {
+                Ok(s) => s,
+                Err(e) => {
+                    error!("failed to watch UDisks: {}", e);
+                    return;
+                }
+            };
+
+            let client = match udisks2::Client::new_for_connection(connection).await {
+                Ok(c) => c,
+                Err(e) => {
+                    error!("failed to create the UDisks client {}", e);
+                    return;
+                }
+            };
+
+            loop {
+                match dev::list_devices(&client).await {
+                    Ok(snapshot) => {
+                        let updated = this.update(cx, |this, cx| {
+                            this.devices.replace(snapshot);
+                            cx.notify();
+                        });
+
+                        if updated.is_err() {
+                            return;
+                        }
+                    }
+                    Err(e) => error!("failed to list devices: {}", e),
+                }
+
+                match signals.next().await {
+                    Some(Ok(_)) => {}
+                    Some(Err(e)) => {
+                        error!("UDisks signal stream failed: {}", e);
+                        return;
+                    }
+                    None => return,
+                }
+            }
+        })
+    }
+}

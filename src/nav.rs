@@ -81,7 +81,7 @@ pub struct Navigation {
 impl Default for Navigation {
     fn default() -> Self {
         Self {
-            path: None.unwrap_or_else(|| PathBuf::from("/")),
+            path: dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")),
             entries: Vec::new(),
             loading: true,
         }

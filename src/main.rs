@@ -1,13 +1,16 @@
 mod actions;
 mod assets;
 mod browser;
+mod dev;
 mod hotkeys;
 mod nav;
 mod settings;
 mod sidebar;
 mod statusbar;
+mod tasks;
 mod topbar;
 mod ui;
+mod util;
 
 use gpui::div;
 use gpui::prelude::*;
@@ -27,8 +30,12 @@ struct BrowserPane {
 
 struct FM {
     focus_handle: gpui::FocusHandle,
+    sidebar: Sidebar,
+    devices: dev::Devices,
     panes: Vec<BrowserPane>,
     active_browser: gpui::Entity<Browser>,
+
+    _device_task: gpui::Task<()>,
 }
 
 impl FM {
@@ -87,7 +94,10 @@ impl Render for FM {
                         .flex()
                         .flex_row()
                         .flex_1()
-                        .child(Sidebar::new())
+                        .child(
+                            self.sidebar
+                                .render(theme, &self.active_browser, &self.devices),
+                        )
                         .child(ui::Separator::new().vertical()),
                     |row, (i, pane)| {
                         let row = if i > 0 {
@@ -132,8 +142,11 @@ fn main() {
 
                     FM {
                         focus_handle: cx.focus_handle(),
+                        sidebar: Sidebar::new(),
+                        devices: dev::Devices::default(),
                         panes: vec![pane],
                         active_browser,
+                        _device_task: FM::watch_devices(cx),
                     }
                 })
             })

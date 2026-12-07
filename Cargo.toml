@@ -5,6 +5,10 @@ edition = "2024"
 
 [dependencies]
 dirs = "7.0.0"
+futures-util = "0.3.34"
 gpui = { "git" = "https://github.com/zed-industries/zed" }
 gpui_platform = { "git" = "https://github.com/zed-industries/zed", features = ["x11", "wayland"] }
+nix = { version = "0.32.0", features = ["fs"] }
+time = { version = "0.3.55", features = ["formatting", "local-offset", "macros"] }
 traccia = "4.2.2"
+udisks2 = "0.4.0"

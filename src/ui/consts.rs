@@ -14,3 +14,4 @@ pub const SCROLL_THUMB_MIN_HEIGHT: gpui::Pixels = px(24.);
 pub const ZERO_PX: gpui::Pixels = px(0.);
 
 pub const DEFAULT_ICON_SIZE: gpui::Pixels = px(32.);
+pub const SIDEBAR_ICON_SIZE: gpui::Pixels = px(20.);

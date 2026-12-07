@@ -11,6 +11,18 @@ use crate::ui::DEFAULT_ICON_SIZE;
 const ICONS: &[(&str, &[u8])] = &[
     ("icons/file.svg", include_bytes!("../assets/icons/file.svg")),
     ("icons/folder.svg", include_bytes!("../assets/icons/folder.svg")),
+    ("icons/house.svg", include_bytes!("../assets/icons/house.svg")),
+    ("icons/dock.svg", include_bytes!("../assets/icons/dock.svg")),
+    ("icons/book-open.svg", include_bytes!("../assets/icons/book-open.svg")),
+    ("icons/download.svg", include_bytes!("../assets/icons/download.svg")),
+    ("icons/music.svg", include_bytes!("../assets/icons/music.svg")),
+    ("icons/book-image.svg", include_bytes!("../assets/icons/book-image.svg")),
+    ("icons/users.svg", include_bytes!("../assets/icons/users.svg")),
+    ("icons/book-dashed.svg", include_bytes!("../assets/icons/book-dashed.svg")),
+    ("icons/video.svg", include_bytes!("../assets/icons/video.svg")),
+    ("icons/hard-drive.svg", include_bytes!("../assets/icons/hard-drive.svg")),
+    ("icons/disc.svg", include_bytes!("../assets/icons/disc.svg")),
+    ("icons/usb.svg", include_bytes!("../assets/icons/usb.svg")),
 ];
 
 pub struct Assets;
@@ -36,8 +48,10 @@ impl gpui::AssetSource for Assets {
 }
 
 #[derive(gpui::IntoElement)]
+#[derive(Debug, Clone, Copy)]
 pub struct Icon {
     name: &'static str,
+    size: gpui::Pixels,
 }
 
 impl Icon {
@@ -46,7 +60,15 @@ impl Icon {
             warn!("icon names must not end with an extension, use only the filename");
         }
 
-        Self { name }
+        Self {
+            name,
+            size: DEFAULT_ICON_SIZE,
+        }
+    }
+
+    pub fn size(mut self, size: gpui::Pixels) -> Self {
+        self.size = size;
+        self
     }
 }
 
@@ -56,7 +78,7 @@ impl gpui::RenderOnce for Icon {
 
         svg()
             .path(format!("icons/{}.svg", self.name))
-            .size(DEFAULT_ICON_SIZE)
+            .size(self.size)
             .flex_shrink_0()
             .text_color(theme.foreground)
     }

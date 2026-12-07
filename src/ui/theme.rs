@@ -11,6 +11,7 @@ pub struct Theme {
     pub surface: gpui::Rgba,
     pub surface_raised: gpui::Rgba,
     pub surface_hover: gpui::Rgba,
+    pub surface_pressed: gpui::Rgba,
 
     pub foreground: gpui::Rgba,
     pub muted_foreground: gpui::Rgba,
@@ -52,6 +53,7 @@ impl Theme {
             surface: rgb(0xFAFAFA),
             surface_raised: rgb(0xFFFFFF),
             surface_hover: rgb(0xEBEBEB),
+            surface_pressed: rgb(0xDCDCDC),
 
             foreground: rgb(0x252525),
             muted_foreground: rgb(0x5F5F5B),
@@ -91,6 +93,7 @@ impl Theme {
             surface: rgb(0x2C2C2C),
             surface_raised: rgb(0x343434),
             surface_hover: rgb(0x3D3D3D),
+            surface_pressed: rgb(0x494949),
 
             foreground: rgb(0xEEEEEC),
             muted_foreground: rgb(0xB8B8B4),
