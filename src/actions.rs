@@ -5,6 +5,11 @@ use crate::ui;
 #[derive(gpui::Action)]
 #[derive(Debug, Clone, PartialEq)]
 #[action(namespace = fm, no_json)]
+pub struct SplitPane;
+
+#[derive(gpui::Action)]
+#[derive(Debug, Clone, PartialEq)]
+#[action(namespace = fm, no_json)]
 pub struct ToggleShowHidden;
 
 #[derive(gpui::Action)]
@@ -18,6 +23,15 @@ pub struct SetTheme(ui::Theme);
 pub struct ToggleTheme;
 
 impl FM {
+    pub fn on_split_pane(
+        &mut self,
+        _: &SplitPane,
+        win: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.add_browser(win, cx);
+    }
+
     pub fn on_toggle_show_hidden(
         &mut self,
         _: &ToggleShowHidden,

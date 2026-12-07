@@ -17,6 +17,7 @@ pub struct Browser {
     req_id: u64,
     state: nav::Navigation,
     visible: Vec<usize>,
+    focus_handle: gpui::FocusHandle,
     scrollbar: ui::ScrollbarList,
 }
 
@@ -26,6 +27,7 @@ impl Browser {
             req_id: 0,
             state: nav::Navigation::default(),
             visible: Vec::new(),
+            focus_handle: cx.focus_handle(),
             scrollbar: ui::ScrollbarList::default(),
         };
 
@@ -41,6 +43,20 @@ impl Browser {
         info!("observing settings changes in browser");
 
         this
+    }
+
+    pub fn focus_handle(&self) -> &gpui::FocusHandle {
+        &self.focus_handle
+    }
+
+    pub fn status_text(&self) -> String {
+        let path = self.state.path.display();
+
+        if self.state.loading {
+            format!("{} Loading...", path)
+        } else {
+            format!("{} items", self.visible.len())
+        }
     }
 
     pub fn load<P>(&mut self, path: P, cx: &mut gpui::Context<Self>)
@@ -133,6 +149,7 @@ impl gpui::Render for Browser {
         _win: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
+        let theme = cx.global::<ui::Theme>();
         let row_count = self.visible.len();
 
         let list = gpui::uniform_list(
@@ -148,11 +165,13 @@ impl gpui::Render for Browser {
             }),
         );
 
-        self.scrollbar.wrap(
-            list,
-            row_count,
-            ui::BROWSER_ENTRY_HEIGHT,
-            cx.global::<ui::Theme>().border_strong,
-        )
+        self.scrollbar
+            .wrap(
+                list,
+                row_count,
+                ui::BROWSER_ENTRY_HEIGHT,
+                theme.border_strong,
+            )
+            .track_focus(&self.focus_handle)
     }
 }
