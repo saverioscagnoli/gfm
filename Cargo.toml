@@ -9,6 +9,8 @@ futures-util = "0.3.34"
 gpui = { "git" = "https://github.com/zed-industries/zed" }
 gpui_platform = { "git" = "https://github.com/zed-industries/zed", features = ["x11", "wayland"] }
 nix = { version = "0.32.0", features = ["fs"] }
+phf = { version = "0.14.0", features = ["macros"] }
+rust-embed = "8.14.0"
 time = { version = "0.3.55", features = ["formatting", "local-offset", "macros"] }
 traccia = "4.2.2"
 udisks2 = "0.4.0"
