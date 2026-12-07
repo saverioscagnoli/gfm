@@ -1,12 +1,15 @@
 use std::path::PathBuf;
 
+use gpui::AppContext;
 use gpui::InteractiveElement;
 use gpui::ParentElement;
 use gpui::StatefulInteractiveElement;
 use gpui::Styled;
 use gpui::div;
+use gpui::prelude::FluentBuilder;
 use udisks2::zbus::zvariant::export::serde::de;
 
+use crate::FM;
 use crate::assets::Icon;
 use crate::browser::Browser;
 use crate::dev;
@@ -73,30 +76,77 @@ impl Sidebar {
         theme: &ui::Theme,
         browser: &gpui::Entity<Browser>,
     ) -> gpui::Stateful<gpui::Div> {
-        let browser = gpui::Entity::clone(browser);
-        let device = device.clone();
+        let open_device = device.clone();
+        let open_browser = browser.clone();
+        let label = if device.is_mounted() {
+            "Eject device"
+        } else {
+            "Mount device"
+        };
 
-        div()
-            .id(format!("device-{}", device.drive_id))
+        let row = div()
+            .id(format!("open-{}", device.drive_id))
             .w_full()
             .flex()
             .items_center()
             .gap_2()
             .px_2()
             .py_1()
+            .when(device.ejectable, |row| row.pr_8())
             .rounded_md()
             .cursor_pointer()
             .hover(|s| s.bg(theme.surface_hover))
             .active(|s| s.bg(theme.surface_pressed))
             .child(device.icon().size(SIDEBAR_ICON_SIZE))
             .child(device.name())
-            .on_click(move |_ev, _win, cx| {
-                if let Some(path) = device.mount_point() {
-                    browser.update(cx, |browser, cx| browser.load(&path, cx));
+            .on_click(move |_, _, cx| {
+                if let Some(path) = open_device.mount_point() {
+                    open_browser.update(cx, |browser, cx| browser.load(&path, cx));
+                } else {
+                    FM::mount(cx, open_device.clone(), open_browser.clone()).detach();
                 }
+            });
+
+        div()
+            .id(format!("device-{}", device.drive_id))
+            .relative()
+            .w_full()
+            .child(row)
+            .when(device.ejectable, |wrapper| {
+                let mounted = device.is_mounted();
+                let action_device = device.clone();
+                let action_browser = browser.clone();
+                let icon = if mounted { "eject" } else { "plug" };
+
+                wrapper.child(
+                    div()
+                        .id(format!("action-{}", device.drive_id))
+                        .tooltip(move |_, cx| cx.new(|_| ui::Tooltip(label)).into())
+                        .absolute()
+                        .right_0()
+                        .top_0()
+                        .bottom_0()
+                        .w_8()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .block_mouse_except_scroll()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.surface_hover))
+                        .active(|s| s.bg(theme.surface_pressed))
+                        .child(Icon::new(icon).size(SIDEBAR_ICON_SIZE))
+                        .on_click(move |_, _, cx| {
+                            if mounted {
+                                FM::eject(cx, action_device.clone()).detach();
+                            } else {
+                                FM::mount(cx, action_device.clone(), action_browser.clone())
+                                    .detach();
+                            }
+                        }),
+                )
             })
     }
-
     pub fn render(
         &self,
         theme: &ui::Theme,

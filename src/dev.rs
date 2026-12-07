@@ -178,6 +178,39 @@ impl Device {
 
         Ok(PathBuf::from(path))
     }
+
+    pub async fn eject(&self, client: &udisks2::Client) -> udisks2::Result<()> {
+        if self.drive_id == "/" || self.is_root() {
+            return Err(udisks2::Error::NotSupported);
+        }
+
+        let object = client.object(self.drive_id.as_str())?;
+        let drive = object.drive().await?;
+
+        let eject_media = drive.ejectable().await?;
+        if !eject_media && !drive.can_power_off().await? {
+            return Err(udisks2::Error::NotSupported);
+        }
+
+        let devices = list_devices(client).await?;
+        let on_drive = devices.iter().filter(|d| d.drive_id == self.drive_id);
+
+        if on_drive.clone().any(|d| d.is_root()) {
+            return Err(udisks2::Error::NotSupported);
+        }
+
+        for volume in on_drive.filter(|d| d.is_mounted()) {
+            let object = client.object(volume.id.as_str())?;
+            let fs = object.filesystem().await?;
+            fs.unmount(Default::default()).await?;
+        }
+
+        if eject_media {
+            drive.eject(Default::default()).await
+        } else {
+            drive.power_off(Default::default()).await
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]

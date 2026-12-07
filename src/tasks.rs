@@ -2,7 +2,9 @@ use futures_util::StreamExt;
 use traccia::error;
 
 use crate::FM;
+use crate::browser::Browser;
 use crate::dev;
+use crate::dev::Device;
 
 impl FM {
     pub fn watch_devices(cx: &gpui::Context<Self>) -> gpui::Task<()> {
@@ -54,6 +56,43 @@ impl FM {
                     }
                     None => return,
                 }
+            }
+        })
+    }
+
+    pub fn mount(
+        cx: &mut gpui::App,
+        device: Device,
+        browser: gpui::Entity<Browser>,
+    ) -> gpui::Task<()> {
+        cx.spawn(async move |cx| {
+            let res = async {
+                let client = udisks2::Client::new().await?;
+                device.mount(&client).await
+            }
+            .await;
+
+            match res {
+                Ok(path) => {
+                    browser.update(cx, |browser, cx| browser.load(&path, cx));
+                }
+                Err(e) => {
+                    error!("failed to mount {}: {}", device.path.display(), e);
+                }
+            }
+        })
+    }
+
+    pub fn eject(cx: &mut gpui::App, device: Device) -> gpui::Task<()> {
+        cx.spawn(async move |_cx| {
+            let res = async {
+                let client = udisks2::Client::new().await?;
+                device.eject(&client).await
+            }
+            .await;
+
+            if let Err(e) = res {
+                error!("failed to eject {}: {}", device.path.display(), e);
             }
         })
     }
