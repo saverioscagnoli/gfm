@@ -80,18 +80,25 @@ impl Render for FM {
             .child(Topbar::new())
             .child(ui::Separator::new())
             .child(
-                div()
-                    .w_full()
-                    .min_h_0()
-                    .flex()
-                    .flex_1()
-                    .child(Sidebar::new())
-                    .child(ui::Separator::new().vertical())
-                    .children(
-                        self.panes
-                            .iter()
-                            .map(|pane| gpui::Entity::clone(&pane.browser)),
-                    ),
+                self.panes.iter().enumerate().fold(
+                    div()
+                        .w_full()
+                        .min_h_0()
+                        .flex()
+                        .flex_row()
+                        .flex_1()
+                        .child(Sidebar::new())
+                        .child(ui::Separator::new().vertical()),
+                    |row, (i, pane)| {
+                        let row = if i > 0 {
+                            row.child(ui::Separator::new().vertical())
+                        } else {
+                            row
+                        };
+
+                        row.child(pane.browser.clone())
+                    },
+                ),
             )
             .child(ui::Separator::new())
             .child(Statusbar::new(self.active_browser.read(cx).status_text()))
