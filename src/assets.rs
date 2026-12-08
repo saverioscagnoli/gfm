@@ -35,6 +35,7 @@ impl gpui::AssetSource for Assets {
 pub struct Icon {
     name: &'static str,
     size: gpui::Pixels,
+    color: Option<gpui::Rgba>,
 }
 
 impl Icon {
@@ -46,12 +47,22 @@ impl Icon {
         Self {
             name,
             size: DEFAULT_ICON_SIZE,
+            color: None,
         }
     }
 
     pub fn size(mut self, size: gpui::Pixels) -> Self {
         self.size = size;
         self
+    }
+
+    pub fn color(mut self, color: gpui::Rgba) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.name
     }
 }
 
@@ -63,6 +74,6 @@ impl gpui::RenderOnce for Icon {
             .path(format!("icons/{}.svg", self.name))
             .size(self.size)
             .flex_shrink_0()
-            .text_color(theme.foreground)
+            .text_color(self.color.unwrap_or(theme.foreground))
     }
 }

@@ -37,7 +37,9 @@ impl FM {
                 match dev::list_devices(&client).await {
                     Ok(snapshot) => {
                         let updated = this.update(cx, |this, cx| {
-                            this.devices.replace(snapshot);
+                            this.devices.update(cx, |dev, _| {
+                                dev.replace(snapshot);
+                            });
                             cx.notify();
                         });
 

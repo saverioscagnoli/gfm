@@ -12,11 +12,14 @@ mod topbar;
 mod ui;
 mod util;
 
+use std::path::PathBuf;
+
 use gpui::div;
 use gpui::prelude::*;
 use traccia::info;
 
 use crate::assets::Assets;
+use crate::assets::Icon;
 use crate::browser::Browser;
 use crate::sidebar::Sidebar;
 use crate::statusbar::Statusbar;
@@ -30,10 +33,10 @@ struct BrowserPane {
 
 struct FM {
     focus_handle: gpui::FocusHandle,
-    sidebar: Sidebar,
-    devices: dev::Devices,
     panes: Vec<BrowserPane>,
     active_browser: gpui::Entity<Browser>,
+    places: gpui::Entity<Vec<(PathBuf, Icon)>>,
+    devices: gpui::Entity<dev::Devices>,
 
     _device_task: gpui::Task<()>,
 }
@@ -79,13 +82,41 @@ impl Render for FM {
             .flex()
             .flex_col()
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(Self::on_new_tab))
+            .on_action(cx.listener(Self::on_new_window))
+            .on_action(cx.listener(Self::on_new_folder))
+            .on_action(cx.listener(Self::on_new_file))
+            .on_action(cx.listener(Self::on_close_tab))
+            .on_action(cx.listener(Self::on_close_window))
+            .on_action(cx.listener(Self::on_close_all_windows))
+            .on_action(cx.listener(Self::on_cut))
+            .on_action(cx.listener(Self::on_copy))
+            .on_action(cx.listener(Self::on_paste))
+            .on_action(cx.listener(Self::on_rename))
             .on_action(cx.listener(Self::on_select_all))
+            .on_action(cx.listener(Self::on_invert_selection))
+            .on_action(cx.listener(Self::on_unselect_all))
+            .on_action(cx.listener(Self::on_trash))
+            .on_action(cx.listener(Self::on_delete))
+            .on_action(cx.listener(Self::on_refresh))
+            .on_action(cx.listener(Self::on_show_hidden))
+            .on_action(cx.listener(Self::on_show_thumbnails))
             .on_action(cx.listener(Self::on_split_pane))
             .on_action(cx.listener(Self::on_close_pane))
-            .on_action(cx.listener(Self::on_toggle_show_hidden))
-            .on_action(cx.listener(Self::on_set_theme))
-            .on_action(cx.listener(Self::on_toggle_theme))
-            .child(Topbar::new())
+            .on_action(cx.listener(Self::on_set_view_mode))
+            .on_action(cx.listener(Self::on_set_sort_by))
+            .on_action(cx.listener(Self::on_set_sort_order))
+            .on_action(cx.listener(Self::on_set_folders_first))
+            .on_action(cx.listener(Self::on_set_hidden_first))
+            .on_action(cx.listener(Self::on_set_case_sensitive))
+            .on_action(cx.listener(Self::on_set_color_mode))
+            .on_action(cx.listener(Self::on_go))
+            .child(Topbar::new(
+                &self.focus_handle,
+                &self.active_browser,
+                &self.places,
+                &self.devices,
+            ))
             .child(ui::Separator::new())
             .child(
                 self.panes.iter().enumerate().fold(
@@ -95,10 +126,11 @@ impl Render for FM {
                         .flex()
                         .flex_row()
                         .flex_1()
-                        .child(
-                            self.sidebar
-                                .render(theme, &self.active_browser, &self.devices),
-                        )
+                        .child(Sidebar::new(
+                            &self.active_browser,
+                            &self.places,
+                            &self.devices,
+                        ))
                         .child(ui::Separator::new().vertical()),
                     |row, (i, pane)| {
                         let row = if i > 0 {
@@ -140,13 +172,31 @@ fn main() {
                 cx.new(|cx| {
                     let pane = FM::new_browser_pane(window, cx);
                     let active_browser = pane.browser.clone();
+                    let focus_handle = active_browser.read(cx).focus_handle().clone();
+
+                    focus_handle.focus(window, cx);
 
                     FM {
                         focus_handle: cx.focus_handle(),
-                        sidebar: Sidebar::new(),
-                        devices: dev::Devices::default(),
                         panes: vec![pane],
                         active_browser,
+                        places: cx.new(|_| {
+                            [
+                                (dirs::home_dir(), Icon::new("house")),
+                                (dirs::desktop_dir(), Icon::new("dock")),
+                                (dirs::document_dir(), Icon::new("book-open")),
+                                (dirs::download_dir(), Icon::new("download")),
+                                (dirs::audio_dir(), Icon::new("music")),
+                                (dirs::picture_dir(), Icon::new("book-image")),
+                                (dirs::public_dir(), Icon::new("users")),
+                                (dirs::template_dir(), Icon::new("book-dashed")),
+                                (dirs::video_dir(), Icon::new("video")),
+                            ]
+                            .into_iter()
+                            .filter_map(|(path, icon)| path.map(|p| (p, icon)))
+                            .collect()
+                        }),
+                        devices: cx.new(|_| dev::Devices::default()),
                         _device_task: FM::watch_devices(cx),
                     }
                 })

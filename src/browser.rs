@@ -131,6 +131,8 @@ impl Browser {
         self.state.entries.clear();
         self.visible.clear();
         self.state.loading = true;
+        self.selected.clear();
+        self.selection_anchor = None;
         cx.notify();
 
         let task = nav::list_dir(&self.state.path, cx);
