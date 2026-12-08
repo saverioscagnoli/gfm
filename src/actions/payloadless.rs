@@ -30,7 +30,7 @@ gpui::actions!(
         ShowThumbnails,
         SetFoldersFirst,
         SetHiddenFirst,
-        SetCaseSensitive
+        SetCaseSensitive,
     ]
 );
 

@@ -9,6 +9,7 @@ use gpui::StatefulInteractiveElement;
 use gpui::Styled;
 use gpui::div;
 use gpui::prelude::FluentBuilder;
+use notify::Watcher;
 use traccia::error;
 use traccia::info;
 
@@ -17,13 +18,15 @@ use crate::settings::Settings;
 use crate::ui;
 
 pub struct Browser {
-    req_id: u64,
-    state: nav::Navigation,
-    visible: Vec<usize>,
-    selected: HashSet<PathBuf>,
-    selection_anchor: Option<PathBuf>,
-    focus_handle: gpui::FocusHandle,
-    scrollbar: ui::ScrollbarList,
+    pub req_id: u64,
+    pub state: nav::Navigation,
+    pub visible: Vec<usize>,
+    pub selected: HashSet<PathBuf>,
+    pub selection_anchor: Option<PathBuf>,
+    pub focus_handle: gpui::FocusHandle,
+    pub scrollbar: ui::ScrollbarList,
+    pub watcher: Option<notify::RecommendedWatcher>,
+    pub watcher_task: Option<gpui::Task<()>>,
 }
 
 impl Browser {
@@ -36,6 +39,8 @@ impl Browser {
             selection_anchor: None,
             focus_handle: cx.focus_handle(),
             scrollbar: ui::ScrollbarList::default(),
+            watcher: None,
+            watcher_task: None,
         };
 
         let path = this.state.path.clone();
@@ -50,16 +55,6 @@ impl Browser {
         info!("observing settings changes in browser");
 
         this
-    }
-
-    #[inline]
-    pub fn visible(&self) -> &[usize] {
-        &self.visible
-    }
-
-    #[inline]
-    pub fn selected(&self) -> &HashSet<PathBuf> {
-        &self.selected
     }
 
     pub fn select_entry(&mut self, i: usize, ctrl: bool, shift: bool) {
@@ -118,6 +113,29 @@ impl Browser {
         &self.focus_handle
     }
 
+    fn watch_current_directory(&mut self, cx: &mut gpui::Context<Self>) -> notify::Result<()> {
+        self.watcher = None;
+        self.watcher_task = None;
+
+        let (tx, rx) = async_channel::bounded(1);
+        let mut watcher =
+            notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
+                Ok(ev) if matches!(ev.kind, notify::EventKind::Access(_)) => {
+                    let _ = tx.try_send(());
+                }
+                Ok(_) => {}
+                Err(e) => error!("failed to watch directory: {}", e),
+            })?;
+
+        watcher.watch(&self.state.path, notify::RecursiveMode::NonRecursive)?;
+        info!("watching directory {}", self.state.path.display());
+
+        self.watcher = Some(watcher);
+        self.watcher_task = Some(Self::watch_task(cx, rx));
+
+        Ok(())
+    }
+
     pub fn load<P>(&mut self, path: P, cx: &mut gpui::Context<Self>)
     where
         P: AsRef<Path>,
@@ -128,6 +146,11 @@ impl Browser {
         let req_id = self.req_id;
 
         self.state.path = path.to_path_buf();
+
+        if let Err(e) = self.watch_current_directory(cx) {
+            error!("failed to watch {}: {}", self.state.path.display(), e);
+        }
+
         self.state.entries.clear();
         self.visible.clear();
         self.state.loading = true;
@@ -137,30 +160,22 @@ impl Browser {
 
         let task = nav::list_dir(&self.state.path, cx);
 
-        cx.spawn(async move |this, cx| {
-            let res = task.await;
-            let _ = this.update(cx, |this, cx| {
-                if this.req_id != req_id {
-                    return;
-                }
-
-                this.state.loading = false;
-
-                match res {
-                    Ok(e) => {
-                        this.state.entries = e;
-                        this.visible = this.visible_indices(cx);
-                    }
-                    Err(e) => error!("failed to change navigation state: {}", e),
-                }
-
-                cx.notify();
-            });
-        })
-        .detach();
+        Self::load_task(cx, req_id, task).detach();
     }
 
-    fn visible_indices(&self, cx: &mut gpui::Context<Self>) -> Vec<usize> {
+    pub fn refresh(&mut self, cx: &mut gpui::Context<Self>) {
+        self.req_id += 1;
+        let req_id = self.req_id;
+
+        self.state.loading = true;
+        cx.notify();
+
+        let task = nav::list_dir(&self.state.path, cx);
+
+        Self::refresh_task(cx, req_id, task).detach();
+    }
+
+    pub fn visible_indices(&self, cx: &mut gpui::Context<Self>) -> Vec<usize> {
         let settings = cx.global::<Settings>();
         let entries = &self.state.entries;
 

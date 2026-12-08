@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use gpui::ParentElement;
@@ -8,6 +9,7 @@ use crate::actions;
 use crate::assets::Icon;
 use crate::browser::Browser;
 use crate::dev;
+use crate::settings::ColorMode;
 use crate::settings::Settings;
 use crate::settings::SortBy;
 use crate::settings::SortOrder;
@@ -20,6 +22,7 @@ pub struct Topbar {
     browser: gpui::Entity<Browser>,
     places: gpui::Entity<Vec<(PathBuf, Icon)>>,
     devices: gpui::Entity<dev::Devices>,
+    templates: gpui::Entity<HashSet<PathBuf>>,
 }
 
 impl Topbar {
@@ -28,12 +31,14 @@ impl Topbar {
         browser: &gpui::Entity<Browser>,
         places: &gpui::Entity<Vec<(PathBuf, Icon)>>,
         devices: &gpui::Entity<dev::Devices>,
+        templates: &gpui::Entity<HashSet<PathBuf>>,
     ) -> Self {
         Self {
             app_focus_handle: app_focus_handle.clone(),
             browser: gpui::Entity::clone(browser),
             places: gpui::Entity::clone(places),
             devices: gpui::Entity::clone(devices),
+            templates: gpui::Entity::clone(templates),
         }
     }
 }
@@ -43,12 +48,13 @@ impl gpui::RenderOnce for Topbar {
         let theme = cx.global::<ui::Theme>();
         let settings = cx.global::<Settings>();
         let browser = self.browser.read(cx);
-        let selected = browser.selected().len();
+        let selected = browser.selected.len();
 
         // Copiable values, so that i dont have to clone everything
         let show_hidden = settings.show_hidden;
         let show_thumbs = settings.show_thumbnails;
-        let view = settings.view;
+        let color_mode = settings.color_mode;
+        let view_mode = settings.view;
         let sort = settings.sort;
 
         div()
@@ -71,7 +77,19 @@ impl gpui::RenderOnce for Topbar {
                             .submenu(
                                 "file-pen",
                                 "New File",
-                                ui::Menu::new().item("file", "New File", actions::NewFile),
+                                ui::Menu::new()
+                                    .item("file", "New File", actions::NewFile)
+                                    .separator()
+                                    .section_title("Templates")
+                                    .items(self.templates.read(cx).iter().map(|p| {
+                                        (
+                                            "file",
+                                            p.file_name()
+                                                .map(|n| n.to_string_lossy().to_string())
+                                                .unwrap_or_else(|| String::from("?")),
+                                            actions::NewFile,
+                                        )
+                                    })),
                             )
                             .separator()
                             .item("grid-2x2-x", "Close Tab", actions::CloseTab)
@@ -122,15 +140,28 @@ impl gpui::RenderOnce for Topbar {
                                 "view",
                                 "View",
                                 ui::Menu::new()
+                                    .section_title("Mode")
                                     .radio_item(
-                                        view == ViewMode::List,
+                                        view_mode == ViewMode::List,
                                         "List",
                                         actions::SetViewMode(ViewMode::List),
                                     )
                                     .radio_item(
-                                        view == ViewMode::Compact,
+                                        view_mode == ViewMode::Compact,
                                         "Compact",
                                         actions::SetViewMode(ViewMode::Compact),
+                                    )
+                                    .separator()
+                                    .section_title("Color Mode")
+                                    .radio_item(
+                                        color_mode == ColorMode::Light,
+                                        "Light",
+                                        actions::SetColorMode(ColorMode::Light),
+                                    )
+                                    .radio_item(
+                                        color_mode == ColorMode::Dark,
+                                        "Dark",
+                                        actions::SetColorMode(ColorMode::Dark),
                                     ),
                             )
                             .submenu(

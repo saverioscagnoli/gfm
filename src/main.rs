@@ -12,10 +12,15 @@ mod topbar;
 mod ui;
 mod util;
 
+use std::collections::HashSet;
+use std::fs;
 use std::path::PathBuf;
 
+use gpui::Role::TreeGrid;
 use gpui::div;
 use gpui::prelude::*;
+use notify::Watcher;
+use traccia::error;
 use traccia::info;
 
 use crate::assets::Assets;
@@ -37,8 +42,11 @@ struct FM {
     active_browser: gpui::Entity<Browser>,
     places: gpui::Entity<Vec<(PathBuf, Icon)>>,
     devices: gpui::Entity<dev::Devices>,
+    templates: gpui::Entity<HashSet<PathBuf>>,
+    templates_watcher: Option<notify::RecommendedWatcher>,
 
     _device_task: gpui::Task<()>,
+    _templates_watch_task: Option<gpui::Task<()>>,
 }
 
 impl FM {
@@ -116,6 +124,7 @@ impl Render for FM {
                 &self.active_browser,
                 &self.places,
                 &self.devices,
+                &self.templates,
             ))
             .child(ui::Separator::new())
             .child(
@@ -176,6 +185,45 @@ fn main() {
 
                     focus_handle.focus(window, cx);
 
+                    let mut templates_watcher = None;
+                    let mut templates_task = None;
+
+                    if let Some(templates) = dirs::template_dir() {
+                        let (tx, rx) = async_channel::bounded(1);
+
+                        match notify::recommended_watcher(
+                            move |res: notify::Result<notify::Event>| match res {
+                                Ok(ev)
+                                    if matches!(
+                                        ev.kind,
+                                        notify::EventKind::Create(_)
+                                            | notify::EventKind::Modify(_)
+                                            | notify::EventKind::Remove(_)
+                                    ) =>
+                                {
+                                    for path in &ev.paths {
+                                        let _ = tx.try_send((path.clone(), ev.kind));
+                                    }
+                                }
+                                Ok(_) => {}
+                                Err(e) => error!("failed to watch directory: {}", e),
+                            },
+                        ) {
+                            Ok(mut w) => {
+                                if let Err(e) =
+                                    w.watch(&templates, notify::RecursiveMode::NonRecursive)
+                                {
+                                    error!("failed to watch templates directory: {}", e);
+                                } else {
+                                    info!("watching templates directory");
+                                    templates_watcher = Some(w);
+                                    templates_task = FM::watch_templates(cx, rx);
+                                }
+                            }
+                            Err(e) => error!("failed to watch templates directory: {}", e),
+                        }
+                    }
+
                     FM {
                         focus_handle: cx.focus_handle(),
                         panes: vec![pane],
@@ -197,7 +245,25 @@ fn main() {
                             .collect()
                         }),
                         devices: cx.new(|_| dev::Devices::default()),
+                        templates: cx.new(|_| {
+                            let mut templates = HashSet::new();
+                            let Some(templates_dir) = dirs::template_dir() else {
+                                return templates;
+                            };
+
+                            let Ok(rd) = fs::read_dir(&templates_dir) else {
+                                return templates;
+                            };
+
+                            for entry in rd.flatten() {
+                                templates.insert(entry.path());
+                            }
+
+                            templates
+                        }),
+                        templates_watcher,
                         _device_task: FM::watch_devices(cx),
+                        _templates_watch_task: templates_task,
                     }
                 })
             })

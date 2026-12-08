@@ -21,8 +21,8 @@ impl gpui::RenderOnce for Statusbar {
     fn render(self, _win: &mut gpui::Window, cx: &mut gpui::App) -> impl gpui::IntoElement {
         let theme = cx.global::<ui::Theme>();
         let browser = self.browser.read(cx);
-        let items = browser.visible().len();
-        let selected = browser.selected().len();
+        let items = browser.visible.len();
+        let selected = browser.selected.len();
 
         div()
             .w_full()
